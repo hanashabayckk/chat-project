@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone latency test</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; max-width: 480px; }
+  input, button { font-size: 18px; padding: 8px 12px; }
+  pre { background: #eee; padding: 10px; white-space: pre-wrap; font-size: 16px; }
+</style>
+</head>
+<body>
+<h2>Phone latency test</h2>
+<p>Sends 100 short messages to the chat server over WebSocket and times how long each one
+takes to come back (phone to server, then server to phone). Hold the phone where you want to
+measure, for example near or far from the router or hotspot.</p>
+<p>Location label: <input id="label" value="near"></p>
+<p><button id="go">Start test</button></p>
+<pre id="out">Ready.</pre>
+
+<script>
+// Measures the round trip phone -> server -> phone over the chat's WebSocket protocol.
+// The server broadcasts every message to all clients, including the sender, so the
+// sender sees its own message come back and can time it with its own clock.
+const N = 100;                       // number of messages
+const out = document.getElementById("out");
+document.getElementById("go").onclick = run;
+
+function run() {
+  out.textContent = "Connecting...";
+  const label = document.getElementById("label").value || "test";
+  const name = "rtt" + Math.floor(Math.random() * 1000);   // unique name so we recognise our own echoes
+  const ws = new WebSocket("ws://" + location.hostname + ":8765");
+  const times = [];
+  let i = 0, lost = 0, sentAt = 0, timer = null;
+
+  ws.onerror = () => { out.textContent = "Could not connect to " + location.hostname + ":8765"; };
+
+  ws.onopen = () => {
+    // last_id is huge so the server does not replay old history to us
+    ws.send(JSON.stringify({ type: "hello", name: name, last_id: 1000000000 }));
+    setTimeout(next, 300);
+  };
+
+  ws.onmessage = (ev) => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === "msg" && m.sender === name && m.text === "rtt:" + i) {
+      clearTimeout(timer);
+      times.push(performance.now() - sentAt);
+      i++;
+      next();
+    }
+  };
+
+  function next() {
+    if (i >= N) { finish(); return; }
+    out.textContent = "Testing " + i + " / " + N;
+    sentAt = performance.now();
+    ws.send(JSON.stringify({ type: "msg", text: "rtt:" + i }));
+    timer = setTimeout(() => { lost++; i++; next(); }, 3000);   // give up on a message after 3 s
+  }
+
+  function finish() {
+    ws.close();
+    const s = times.slice().sort((a, b) => a - b);
+    const f = (x) => x.toFixed(1) + " ms";
+    if (s.length === 0) { out.textContent = "No replies received."; return; }
+    const mean = s.reduce((a, b) => a + b, 0) / s.length;
+    const median = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+    const p95 = s[Math.floor(0.95 * (s.length - 1))];
+    out.textContent =
+      "Location: " + label + "\n" +
+      "Messages: " + N + " (lost: " + lost + ")\n" +
+      "Mean:   " + f(mean) + "\n" +
+      "Median: " + f(median) + "\n" +
+      "p95:    " + f(p95) + "\n" +
+      "Min:    " + f(s[0]) + "\n" +
+      "Max:    " + f(s[s.length - 1]);
+  }
+}
+</script>
+</body>
+</html>
