@@ -8,10 +8,14 @@ import asyncio, json, sqlite3, threading, time, functools
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from websockets.asyncio.server import serve
 import metrics
+from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see tcp_codec.py
 
 HOST, HTTP_PORT, WS_PORT, TCP_PORT = "0.0.0.0", 8000, 8765, 9000
 MAX_NAME = 20      
-MAX_TEXT = 500     
+MAX_TEXT = 500
+# A TCP client that sends no line for this many seconds is treated as gone.
+# tcp_client.py sends PING every 3 s, so a live client is never cut off.
+TCP_IDLE_TIMEOUT = 10
 # ---------- storage: every message gets a unique increasing id ----------
 db = sqlite3.connect("chat.db", check_same_thread=False)
 db.execute("CREATE TABLE IF NOT EXISTS messages("
@@ -60,7 +64,9 @@ class WSClient:
 class TCPClient:
     def __init__(self, writer): self.w = writer
     async def send(self, mid, sender, text, ts):
-        data = f"MSG|{mid}|{sender}|{text}\n".encode()
+        # encode_line escapes | and newlines inside the sender name and the text,
+        # so a multi-line message from the web page still travels as ONE line.
+        data = encode_line(["MSG", mid, sender, text])
         metrics.stats["bytes_out"] += len(data)
         self.w.write(data)
         await self.w.drain()
@@ -89,65 +95,96 @@ async def ws_handler(ws):
         metrics.stats["ws_clients"] -= 1
 
 # ---------- protocol 2: custom TCP text lines ----------
-# client -> "HELLO|name|last_id\n" then "MSG|text\n"
-# the next line is a fn ran once for each client that connects over TCP & reader is how the server receives bytes from that client, and writer is how it sends bytes back
+# Format (every field escaped with tcp_codec, every message one line ending in \n):
+#   client -> server:  HELLO|name|last_id    join and ask for every message after last_id
+#                      MSG|text              send a chat message
+#                      PING                  "I'm still here", sent every 3 s
+#   server -> client:  MSG|id|sender|text    a chat message
+#                      ERR|reason            something was wrong with the client's line
+#                      PONG                  answer to PING
+# This function runs once for each TCP client that connects.
+# reader is how the server receives bytes from that client, writer is how it sends bytes back.
 async def tcp_handler(reader, writer):
 
-    # Creating a TCPclient obj that wraps the connection , none is his name
+    # Wrap the connection in a TCPClient object so broadcast() can send to it. name stays None until HELLO.
     client, name = TCPClient(writer), None
 
-    # metrics update where active= n of clients that are connected rn & total_connection= n of clients that has ever connected
+    # active = clients connected right now, total_connections = clients that ever connected
     metrics.stats["active"] += 1; metrics.stats["total_connections"] += 1
     metrics.stats["tcp_clients"] += 1
 
     try:
-        # waits until receives lines ending in /n & this is the protocol framing, when disconnected returnd an empty val & loop ends
-        while line := await reader.readline():
+        while True:
+            # Wait for the next line, but at most TCP_IDLE_TIMEOUT seconds.
+            # A phone in airplane mode never closes its socket, it just goes silent.
+            # Without this timeout the server would wait forever and keep counting it as active.
+            line = await asyncio.wait_for(reader.readline(), TCP_IDLE_TIMEOUT)
 
-            # Adds the size of the received line to the bytes-received counter
+            # An empty result means the client closed the connection normally.
+            if not line:
+                break
+
+            # Add the size of the received line to the bytes-received counter
             metrics.stats["bytes_in"] += len(line)
 
-             # Turns the raw bytes into text, removes the trailing newline, and splits at most 2 times
-            parts = line.decode().rstrip("\n").split("|", 2)
-            if parts[0] == "HELLO" and len(parts) == 3:
+            # Bytes -> list of fields, with \p and \n turned back into | and newline.
+            parts = decode_line(line)
+
+            if parts[0] == "PING":
+                # Answer so the client knows the link still works. Receiving the PING
+                # already restarted our own timeout above.
+                writer.write(encode_line(["PONG"]))
+                await writer.drain()
+
+            elif parts[0] == "HELLO" and len(parts) == 3:
                 name = parts[1].strip()
                 if not name or len(name) > MAX_NAME:
-                    
-                    # the client's outgoing connection.fn queues the bytes(bytes"error message then end line to know it's complete")
-                    writer.write(b"ERR|invalid name\n")
-
-                    #lets the server serve other clients while waiting   the client's outgoing connection.fn waits until the queued bytes have actually been sent
+                    # queue the error line for this client only, wait until it is sent, then close this client only
+                    writer.write(encode_line(["ERR", "invalid name"]))
                     await writer.drain()
+                    break
 
-                    break                      # closes this client only
-   
+                # Add the client to the broadcast list BEFORE replaying history.
+                # If we replayed first, a message sent by someone else during the replay
+                # would reach everyone except this client and would not be in the replay either.
+                # Messages may now arrive slightly out of order, but tcp_client.py skips ids it already showed.
+                clients.add(client)
+
+                # Catch-up: send every saved message with an id higher than the client's last_id.
+                # int() raises ValueError on a bad number; the except below then closes only this client.
                 for row in history_after(int(parts[2])):
                     await client.send(*row)
-                clients.add(client)
-            elif parts[0] == "MSG" and name and len(parts) >= 2:
-                # rebuilds the message text
-                text = "|".join(parts[1:])
+
+            elif parts[0] == "MSG" and name and len(parts) == 2:
+                # Exactly 2 fields: "MSG" and the text. A | inside the text arrives as \p, so it
+                # cannot create extra fields any more, and the old "|".join(...) rebuild is not needed.
+                text = parts[1]
 
                 if len(text) > MAX_TEXT:
-                    # error line queued for this client only 
-                    writer.write(b"ERR|message too long\n")
-
-                    #waiting for error code to be sent 
+                    # error line queued for this client only, then wait until it is sent
+                    writer.write(encode_line(["ERR", "message too long"]))
                     await writer.drain()
-
                 else:
-                    # saves the message and broadcasts it to everyone 
+                    # save the message and broadcast it to everyone
                     await handle_message(name, text)
+
+            else:
+                # Unknown command, wrong number of fields, or MSG before HELLO.
+                writer.write(encode_line(["ERR", "bad command"]))
+                await writer.drain()
+
+    except asyncio.TimeoutError:
+        print(f"tcp client {name} silent for {TCP_IDLE_TIMEOUT} s, closing it")
     except Exception as e:
         print("tcp client error:", e)
     finally:
-        
-        #remove from broadcast list, lower the active count
+
+        # remove from broadcast list, lower the active count
         clients.discard(client); metrics.stats["active"] -= 1
 
         metrics.stats["tcp_clients"] -= 1
 
-        #close the socket
+        # close the socket
         writer.close()
 
 # ---------- HTTP: static page + /stats ----------
