@@ -1,7 +1,13 @@
 """Terminal client for protocol 2, the custom TCP text protocol (member 3).
 
 Usage:  python tcp_client.py <server-ip> <your-name>
-        Type a line and press Enter to send it to the chat. Ctrl+C quits.
+Commands you can type:
+    /all                      write to the public room (the default)
+    /to Sara                  write privately to Sara
+    /group 3                  write to group 3 (ids are shown in the "Groups:" line)
+    /newgroup Team Ali,Sara   create a group called Team with Ali and Sara (you are added too)
+    anything else             is sent to the chat you picked last
+Ctrl+C quits.
 
 What this client does, and where to find it below:
   1. Escaping:       every line goes through tcp_codec, so | and newlines inside a message are safe.
@@ -10,9 +16,11 @@ What this client does, and where to find it below:
   3. No duplicates:  it remembers every id it already printed and skips repeats.
   4. Keep-alive:     it sends PING every 3 s. If nothing arrives for 10 s, it treats the link as dead.
   5. Auto-reconnect: when the connection drops, it waits 2 s and connects again, forever.
-  6. Offline outbox: lines typed while disconnected are kept and sent right after the reconnect.
+  6. No loss:        every message gets a client_id and stays in "pending" until the server sends
+                     it back. After a reconnect everything still pending is sent again; the server
+                     ignores a client_id it already saved, so nothing is stored twice.
 """
-import asyncio, sys
+import asyncio, random, string, sys
 from tcp_codec import encode_line, decode_line   # shared escaping, same code as the server uses
 
 PORT = 9000            # the server's TCP port (see TCP_PORT in server.py)
@@ -23,8 +31,27 @@ RETRY_AFTER = 2        # seconds to wait before reconnecting
 # ---------- state that survives reconnects (that is why these are globals) ----------
 last_id = 0            # (2) highest message id seen so far, sent in HELLO
 seen = set()           # (3) every message id already printed
-outbox = []            # (6) texts typed while offline, oldest first
+pending = {}           # (6) client_id -> encoded line, until the server echoes that client_id
+target = ("MSG", "")   # where typed text goes: ("MSG", "") public, ("MSG", name) private, ("GMSG", id) group
+group_names = {}       # group id -> group name, filled from the server's GROUPS line
 writer = None          # the current connection's writer, or None while disconnected
+
+
+def new_client_id():
+    """10 random letters/digits. Two messages practically never get the same one."""
+    return "".join(random.choices(string.ascii_lowercase + string.digits, k=10))
+
+
+def show(parts):
+    """Print one MSG|id|sender|to|group|client_id|text line in a readable way."""
+    _, mid, sender, to, group, _cid, text = parts
+    if group:
+        where = " -> #" + group_names.get(group, group)    # group message
+    elif to:
+        where = " -> " + to                                 # private message
+    else:
+        where = ""                                          # public room
+    print(f"[{mid}] {sender}{where}: {text}")
 
 
 async def pinger(w):
@@ -47,9 +74,9 @@ async def session(host, name):
     # (2) Join, telling the server the last id we saw. 0 on the first connect = "send me everything".
     w.write(encode_line(["HELLO", name, last_id]))
 
-    # (6) Send whatever was typed while we were offline, in the order it was typed.
-    while outbox:
-        w.write(encode_line(["MSG", outbox.pop(0)]))
+    # (6) Send again everything the server has not confirmed yet.
+    for line in pending.values():
+        w.write(line)
 
     # (4) Start pinging in the background while we read below.
     ping_task = asyncio.create_task(pinger(w))
@@ -57,7 +84,6 @@ async def session(host, name):
         while True:
             # (4) Wait for the next line, but no longer than IDLE_TIMEOUT.
             # The server answers every PING with PONG, so silence means the link is dead.
-            # wait_for then raises TimeoutError, which ends this session.
             raw = await asyncio.wait_for(reader.readline(), timeout=IDLE_TIMEOUT)
             if not raw:
                 print("Server closed the connection")
@@ -65,14 +91,25 @@ async def session(host, name):
 
             parts = decode_line(raw)   # (1) bytes -> fields, escapes undone
 
-            if parts[0] == "MSG" and len(parts) == 4:
-                # MSG|id|sender|text
+            if parts[0] == "MSG" and len(parts) == 7:
+                pending.pop(parts[5], None)   # (6) our own message came back: the server has it
                 mid = int(parts[1])
-                if mid in seen:        # (3) already printed (e.g. replayed after a reconnect)
+                if mid in seen:               # (3) already printed (e.g. replayed after a reconnect)
                     continue
                 seen.add(mid)
                 last_id = max(last_id, mid)
-                print(f"[{mid}] {parts[2]}: {parts[3]}")
+                show(parts)
+
+            elif parts[0] == "USERS":
+                print("Users:", ", ".join(parts[1:]))
+
+            elif parts[0] == "GROUPS":
+                # GROUPS|id|name|id|name|...  -> pair them up
+                group_names.clear()
+                for gid, gname in zip(parts[1::2], parts[2::2]):
+                    group_names[gid] = gname
+                listing = ", ".join(f"{gid} ({gname})" for gid, gname in group_names.items())
+                print("Groups:", listing or "none")
 
             elif parts[0] == "ERR":
                 print("Server error:", parts[1] if len(parts) > 1 else "")
@@ -86,8 +123,33 @@ async def session(host, name):
         w.close()
 
 
+def handle_command(text):
+    """Commands start with /. Returns True if text was a command."""
+    global target
+    if text == "/all":
+        target = ("MSG", "")
+        print("Now writing to the public room")
+    elif text.startswith("/to "):
+        target = ("MSG", text[4:].strip())
+        print("Now writing privately to", target[1])
+    elif text.startswith("/group "):
+        target = ("GMSG", text[7:].strip())
+        print("Now writing to group", target[1])
+    elif text.startswith("/newgroup "):
+        # "/newgroup Team Ali,Sara" -> GROUP|Team|Ali|Sara
+        rest = text[10:].strip().split(" ", 1)
+        members = [m.strip() for m in rest[1].split(",")] if len(rest) > 1 else []
+        if writer:
+            writer.write(encode_line(["GROUP", rest[0], *[m for m in members if m]]))
+        else:
+            print("(offline, try again after reconnecting)")
+    else:
+        return False
+    return True
+
+
 async def keyboard():
-    """Read what the user types and send it, or keep it in the outbox while offline."""
+    """Read what the user types and send it (or keep it pending while offline)."""
     loop = asyncio.get_running_loop()
     while True:
         # input() would block the whole program, so the reading runs in a separate thread
@@ -96,12 +158,15 @@ async def keyboard():
         if line == "":                 # keyboard input closed (Ctrl+Z on Windows): stop reading
             return
         text = line.rstrip("\r\n")     # drop the Enter key, keep everything else exactly as typed
-        if not text.strip():           # ignore empty lines
+        if not text.strip() or handle_command(text):
             continue
+        # MSG|client_id|to|text (to empty = public room) or GMSG|client_id|group_id|text
+        cid = new_client_id()
+        encoded = encode_line([target[0], cid, target[1], text])
+        pending[cid] = encoded         # (6) kept until the server echoes this client_id
         if writer:
-            writer.write(encode_line(["MSG", text]))
+            writer.write(encoded)
         else:
-            outbox.append(text)        # (6) sent by session() after the next connect
             print("(offline, will send after reconnecting)")
 
 
