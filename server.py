@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEX
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER, name TEXT, PRIMARY KEY(group_id, name));
 """)
 db.execute("INSERT OR IGNORE INTO users(name) SELECT DISTINCT sender FROM messages")
+db.commit()
 def save(sender, text, client_id=None, to=None, group=None):
     """Store a message. Returns (id, ts), or None if this (sender, client_id) was already stored."""
     ts = time.time()
@@ -176,7 +177,7 @@ async def ws_handler(ws):
             if m["type"] == "hello":
                 name = m["name"]
                 client.name = name
-                for row in history_for(name, int(m.get("last_id", 0))):   # only what this user may see
+                for row in history_for(name, int(m.get("last_id") or 0)):   # only what this user may see
                     await client.send_msg(row)
                 clients.add(client)
                 register_user(name)
