@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from websockets.asyncio.server import serve
 import metrics
 from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see tcp_codec.py
+from storage import db, save, history_after, history_for, members_of, register_user, all_users, groups_for, create_group
 
 HOST, HTTP_PORT, WS_PORT, TCP_PORT = "0.0.0.0", 8000, 8765, 9000
 MAX_NAME = 20      
@@ -16,50 +17,9 @@ MAX_TEXT = 500
 # A TCP client that sends no line for this many seconds is treated as gone.
 # tcp_client.py sends PING every 3 s, so a live client is never cut off.
 TCP_IDLE_TIMEOUT = 10
-# ---------- storage: every message gets a unique increasing id ----------
-db = sqlite3.connect("chat.db", check_same_thread=False)
-db.executescript("""
-CREATE TABLE IF NOT EXISTS messages(
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id TEXT, sender TEXT, recipient TEXT, grp INTEGER, text TEXT, ts REAL,
-    UNIQUE(sender, client_id));
-CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);
-CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER, name TEXT, PRIMARY KEY(group_id, name));
-""")
-db.execute("INSERT OR IGNORE INTO users(name) SELECT DISTINCT sender FROM messages")
-db.commit()
-def save(sender, text, client_id=None, to=None, group=None):
-    """Store a message. Returns (id, ts), or None if this (sender, client_id) was already stored."""
-    ts = time.time()
-    try:
-        cur = db.execute(
-            "INSERT INTO messages(client_id,sender,recipient,grp,text,ts) VALUES(?,?,?,?,?,?)",
-            (client_id or None, sender, to or "", group, text, ts))
-        db.commit()
-    except sqlite3.IntegrityError:      # same sender + client_id: a duplicate
-        return None
-    return cur.lastrowid, ts
-
-def history_after(last_id):
-    return db.execute("SELECT id,sender,text,ts FROM messages WHERE id>? ORDER BY id",
-                      (last_id,)).fetchall()
-def history_for(name, last_id):
-    """Messages after last_id that this user is allowed to see."""
-    rows = db.execute(
-        "SELECT id,sender,recipient,grp,client_id,text,ts FROM messages "
-        "WHERE id>? AND ((recipient='' AND grp IS NULL) OR sender=? OR recipient=? "
-        "OR grp IN (SELECT group_id FROM group_members WHERE name=?)) ORDER BY id",
-        (last_id, name, name, name)).fetchall()
-    return [dict(id=r[0], sender=r[1], to=r[2], group=r[3], client_id=r[4], text=r[5], ts=r[6])
-            for r in rows]
 
 # ---------- connected clients: each has an async send(id,sender,text,ts) ----------
 clients = set()
-def members_of(group_id):
-    """Names of everyone in a group."""
-    return {r[0] for r in db.execute(
-        "SELECT name FROM group_members WHERE group_id=?", (group_id,))}
 
 async def broadcast(msg):
     """Send msg (a dict) only to the clients who should get it."""
@@ -94,29 +54,6 @@ async def handle_message(name, text, client_id=None, to=None, group=None):
     metrics.record_message()
     await broadcast(dict(id=mid, sender=name, to=to or "", group=group,
                          client_id=client_id, text=text, ts=ts))
-def register_user(name):
-    """Remember everyone who ever joined, not only who is online."""
-    db.execute("INSERT OR IGNORE INTO users(name) VALUES(?)", (name,))
-    db.commit()
-
-def all_users():
-    return [r[0] for r in db.execute("SELECT name FROM users ORDER BY name")]
-
-def groups_for(name):
-    """Groups this user belongs to, as a list of dicts."""
-    rows = db.execute(
-        "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id=g.id "
-        "WHERE m.name=? ORDER BY g.id", (name,)).fetchall()
-    return [dict(id=r[0], name=r[1], members=sorted(members_of(r[0]))) for r in rows]
-
-def create_group(creator, group_name, members):
-    """Make a group; the creator is always a member. Returns the new group id."""
-    cur = db.execute("INSERT INTO groups(name) VALUES(?)", (group_name,))
-    gid = cur.lastrowid
-    for m in set(members) | {creator}:
-        db.execute("INSERT OR IGNORE INTO group_members(group_id,name) VALUES(?,?)", (gid, m))
-    db.commit()
-    return gid
 
 async def push_users():
     """Tell every client who has ever joined."""
