@@ -50,9 +50,10 @@
 - `/stats.html` fetches `/stats` every second and redraws, so values update without a reload.
 
 ### Performance: message overhead (measured with `tests/overhead.py`)
-- WebSocket + JSON: 38.0 bytes in and 92.5 bytes out per message.
-- Raw TCP: 16.0 bytes in and 25.0 bytes out per message.
-- Measured on public messages before the private/group fields were added. Re-run `tests/overhead.py` on a fresh server: bytes out per TCP message will be a few bytes higher because of the extra `to`, `group` and `client_id` fields.
+- WebSocket + JSON: 38.0 bytes in and 136.6 bytes out per message.
+- Raw TCP: 16.0 bytes in and 28.0 bytes out per message.
+- Measured after private messages and groups were added. Each message now carries `to`, `group` and `client_id`. In JSON each field repeats its name, so the three fields add about 44 bytes per message even when empty (92.5 before). In the TCP format an empty field costs one `|` separator, so they add 3 bytes (25.0 before).
+- Raw TCP sends about 4.9 times fewer bytes per message than WebSocket + JSON.  
 
 ### Known limits
 - Phones cannot run this protocol from the browser (browsers cannot open raw TCP sockets). It is used from `tcp_client.py` on a laptop, or on Android through Termux.
