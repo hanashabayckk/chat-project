@@ -11,13 +11,8 @@ import metrics
 from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see tcp_codec.py
 from storage import db, save, history_after, history_for, members_of, register_user, all_users, groups_for, create_group
 from hub import clients, broadcast, handle_message, push_users, push_groups
+from config import HOST, HTTP_PORT, WS_PORT, TCP_PORT, MAX_NAME, MAX_TEXT, TCP_IDLE_TIMEOUT
 
-HOST, HTTP_PORT, WS_PORT, TCP_PORT = "0.0.0.0", 8000, 8765, 9000
-MAX_NAME = 20      
-MAX_TEXT = 500
-# A TCP client that sends no line for this many seconds is treated as gone.
-# tcp_client.py sends PING every 3 s, so a live client is never cut off.
-TCP_IDLE_TIMEOUT = 10
 
 class WSClient:
     def __init__(self, ws):
