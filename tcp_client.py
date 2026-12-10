@@ -113,6 +113,8 @@ async def session(host, name):
 
             elif parts[0] == "ERR":
                 print("Server error:", parts[1] if len(parts) > 1 else "")
+                if len(parts) > 2:
+                    pending.pop(parts[2], None)   # rejected for good: stop resending it
 
             # PONG needs no code: receiving any line already restarted the timeout above.
 
@@ -133,6 +135,9 @@ def handle_command(text):
         target = ("MSG", text[4:].strip())
         print("Now writing privately to", target[1])
     elif text.startswith("/group "):
+        if not text[7:].strip().isdigit():
+            print("Group ids are numbers, see the Groups: line")
+            return True
         target = ("GMSG", text[7:].strip())
         print("Now writing to group", target[1])
     elif text.startswith("/newgroup "):
