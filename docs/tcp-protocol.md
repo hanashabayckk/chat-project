@@ -27,8 +27,10 @@ Escaping (tcp_codec.py, shared by server and client)
     those two characters, not as a newline.
 
 Transport layer: framing, validation and dead clients
-    TCP is a byte stream with no message boundaries, so \n marks where a message ends and both sides read with readline().
-    Names must be 1 to 20 characters. Messages over 500 characters get ERR|message too long.
+    TCP is a byte stream with no message boundaries, so \n marks where a message ends 
+    and both sides read with readline().
+    Names must be 1 to 20 characters. Messages over 500 characters get ERR|message 
+    too long.
     An invalid name gets ERR|invalid name and only that client is disconnected.
     A client that sends nothing for 10 seconds is treated as gone (the client pings every 
     3 s). This catches a phone that loses its network without closing the socket, and the 
