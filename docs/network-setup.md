@@ -61,8 +61,19 @@ The `last_id` field is how the client asks for missed messages. `0` means "send 
 ### 5.5 Keep-alive and closing
 The server sends a WebSocket `Ping` roughly every 20 seconds and the phone answers with `Pong`. When the page is closed the phone sends a TCP `RST`. See `02_pingpong_and_close.png`.
 
+### 5.6 Raw TCP protocol (port 9000)
+Captured on the loopback adapter (filter `tcp.port == 9000`) while `tcp_client.py` ran on the server laptop.
+
+- **Handshake:** packets 125 to 127 are `SYN`, `SYN, ACK`, `ACK`. See `04_tcp_handshake.png`.
+- **Join and catch-up:** the client sends `HELLO|jana|0` and the server replays the stored messages, followed by the user and group lists. See `05_tcp_hello_replay.png`.
+- **A message:** the client sends `MSG|adb5uby19x||hello tcp`; the server answers `MSG|1702|jana|||adb5uby19x|hello tcp`. The returned `client_id` confirms it was stored. See `03_tcp_protocol_stream.png`.
+- **Keep-alive:** `PING` and `PONG` about every 3 seconds.
+- **Close:** each side sends `FIN, ACK` and the other acknowledges it (packets 301 to 304).
+
+As with WebSocket, the text is readable in the capture because nothing is encrypted.
+
 ## 6. Performance tests
 
-Latency, WebSocket vs TCP comparison and scalability tests are in `tests/benchmark.py`, with results in `tests/results/`. They were run on the laptop itself (`localhost`), so they measure server processing, not Wi-Fi.
+Latency, WebSocket vs TCP comparison and scalability tests are in `tests/benchmark.py`, with results in `tests/results/`. They were run on the laptop itself (`127.0.0.1`), so they measure server processing, not Wi-Fi.
 
 Note: the capture file `websocket_phone.pcapng` is not committed because it contains unrelated traffic from the laptop. It can be shown during the assessment.
