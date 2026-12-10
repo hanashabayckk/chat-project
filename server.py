@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);
 CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER, name TEXT, PRIMARY KEY(group_id, name));
 """)
-
+db.execute("INSERT OR IGNORE INTO users(name) SELECT DISTINCT sender FROM messages")
 def save(sender, text, client_id=None, to=None, group=None):
     """Store a message. Returns (id, ts), or None if this (sender, client_id) was already stored."""
     ts = time.time()
@@ -92,7 +92,48 @@ async def handle_message(name, text, client_id=None, to=None, group=None):
     metrics.record_message()
     await broadcast(dict(id=mid, sender=name, to=to or "", group=group,
                          client_id=client_id, text=text, ts=ts))
+def register_user(name):
+    """Remember everyone who ever joined, not only who is online."""
+    db.execute("INSERT OR IGNORE INTO users(name) VALUES(?)", (name,))
+    db.commit()
 
+def all_users():
+    return [r[0] for r in db.execute("SELECT name FROM users ORDER BY name")]
+
+def groups_for(name):
+    """Groups this user belongs to, as a list of dicts."""
+    rows = db.execute(
+        "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id=g.id "
+        "WHERE m.name=? ORDER BY g.id", (name,)).fetchall()
+    return [dict(id=r[0], name=r[1], members=sorted(members_of(r[0]))) for r in rows]
+
+def create_group(creator, group_name, members):
+    """Make a group; the creator is always a member. Returns the new group id."""
+    cur = db.execute("INSERT INTO groups(name) VALUES(?)", (group_name,))
+    gid = cur.lastrowid
+    for m in set(members) | {creator}:
+        db.execute("INSERT OR IGNORE INTO group_members(group_id,name) VALUES(?,?)", (gid, m))
+    db.commit()
+    return gid
+
+async def push_users():
+    """Tell every client who has ever joined."""
+    names = all_users()
+    for c in list(clients):
+        try:
+            if hasattr(c, "send_users"):
+                await c.send_users(names)
+        except Exception:
+            clients.discard(c)
+
+async def push_groups():
+    """Tell every client which groups they are in."""
+    for c in list(clients):
+        try:
+            if hasattr(c, "send_groups"):
+                await c.send_groups(groups_for(getattr(c, "name", None)))
+        except Exception:
+            clients.discard(c)
 class WSClient:
     def __init__(self, ws):
         self.ws = ws
@@ -105,6 +146,10 @@ class WSClient:
         data = json.dumps({"type": "msg", **msg})
         metrics.stats["bytes_out"] += len(data)
         await self.ws.send(data)
+    async def send_users(self, names):
+        await self.ws.send(json.dumps({"type": "users", "names": names}))
+    async def send_groups(self, groups):
+        await self.ws.send(json.dumps({"type": "groups", "groups": groups}))
 
 class TCPClient:
     def __init__(self, writer): self.w = writer
@@ -132,8 +177,16 @@ async def ws_handler(ws):
                 for row in history_for(name, int(m.get("last_id", 0))):   # only what this user may see
                     await client.send_msg(row)
                 clients.add(client)
+                register_user(name)
+                await push_users()
+                await push_groups()
             elif m["type"] == "msg" and name:
                  await handle_message(name, m["text"], m.get("client_id"), m.get("to"), m.get("group"))
+            elif m["type"] == "create_group" and name:
+                gname = str(m.get("name", "")).strip()[:MAX_NAME]
+                if gname:
+                    create_group(name, gname, m.get("members", []))
+                    await push_groups()
     except Exception as e:
         print("ws client error:", e)
     finally:
