@@ -2,56 +2,783 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chat</title>
+<!-- Use the phone's real width; viewport-fit=cover fills notch iPhones. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>LAN Chat</title>
 <style>
-  body { margin:0; font-family:system-ui,sans-serif; display:flex; flex-direction:column; height:100vh; background:#f0f2f5; }
-  header { padding:12px; background:#1f6feb; color:#fff; font-weight:600; display:flex; justify-content:space-between; }
-  #log { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:6px; }
-  .m { max-width:75%; padding:8px 12px; border-radius:14px; background:#fff; word-wrap:break-word; }
-  .m small { display:block; color:#667; font-size:11px; }
-  .me { align-self:flex-end; background:#d2e4ff; }
-  form { display:flex; gap:8px; padding:8px; background:#fff; }
-  input { flex:1; padding:10px; font-size:16px; border:1px solid #ccd; border-radius:20px; }
-  button { padding:10px 16px; border:0; border-radius:20px; background:#1f6feb; color:#fff; font-size:16px; }
+  /* ---------- colours: dark is the default, light only swaps the variables ---------- */
+  :root {
+    --bg:#101418; --panel:#171c22; --raised:#1f262e; --line:#2a323c;
+    --ink:#eef1f4; --muted:#8c97a4; --accent:#ffb547; --on-accent:#1a1205;
+    --mine:#ffb547; --on-mine:#1a1205; --theirs:#1f262e;
+    --ok:#3ccf8e; --bad:#ff6b6b; --shadow:0 10px 30px rgba(0,0,0,.45);
+    --radius:18px;
+  }
+  :root[data-theme=light] {
+    --bg:#f4f2ed; --panel:#ffffff; --raised:#efece5; --line:#e2ddd2;
+    --ink:#1a1d23; --muted:#6c7079; --accent:#1a1d23; --on-accent:#ffffff;
+    --mine:#1a1d23; --on-mine:#ffffff; --theirs:#ffffff;
+    --ok:#1f9d63; --bad:#d64545; --shadow:0 10px 30px rgba(40,30,10,.15);
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif; background:var(--bg); color:var(--ink);
+         -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; }
+  button, input, textarea { font:inherit; font-size:16px; color:inherit; }   /* 16px stops iOS zooming on focus */
+  button { cursor:pointer; border:0; background:none; padding:0; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  [hidden] { display:none !important; }
+  svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  .btn { border-radius:14px; padding:13px 18px; font-weight:600; width:100%; }
+  .btn.accent { background:var(--accent); color:var(--on-accent); }
+  .btn.ghost { color:var(--muted); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .field { width:100%; padding:12px 14px; border-radius:14px; border:1.5px solid var(--line); background:var(--raised); }
+  .field:focus { outline:none; border-color:var(--accent); }
+  .muted { color:var(--muted); }
+
+  /* avatar: a letter on a colour picked from the name, so each person keeps the same colour */
+  .av { --h:30; flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; position:relative;
+        background:hsl(var(--h) 55% 30%); color:hsl(var(--h) 90% 88%); font-weight:700; text-transform:uppercase; }
+  :root[data-theme=light] .av { background:hsl(var(--h) 60% 88%); color:hsl(var(--h) 55% 28%); }
+  .av.group { border-radius:14px; }
+  .av.room { background:var(--accent); color:var(--on-accent); }
+  .av.sm { width:36px; height:36px; font-size:14px; }
+  .av.on::after { content:""; position:absolute; right:-1px; bottom:-1px; width:13px; height:13px; border-radius:50%;
+                  background:var(--ok); border:3px solid var(--panel); }
+
+  /* ---------- login ---------- */
+  #login { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:24px; background:var(--bg); }
+  .auth { width:min(380px,100%); display:grid; gap:14px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.02em; }
+  .logo i { width:28px; height:28px; border-radius:9px 9px 9px 3px; background:var(--accent); display:inline-block; position:relative; }
+  .logo i::after { content:""; position:absolute; right:-9px; bottom:-7px; width:18px; height:18px; border-radius:7px 7px 2px 7px;
+                   background:var(--ink); opacity:.85; }
+  .auth h1 { margin:18px 0 0; font-size:34px; line-height:1.1; letter-spacing:-.02em; }
+  .auth p { margin:0 0 6px; }
+  .err { color:var(--bad); font-size:14px; margin:0; min-height:1em; }
+
+  /* ---------- layout: list on the left, chat on the right; one at a time on phones ---------- */
+  #app { height:100dvh; display:flex; }
+  #list { width:360px; flex:none; display:flex; flex-direction:column; min-height:0; background:var(--panel); border-right:1px solid var(--line); position:relative; }
+  #chat { flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  @media (max-width:760px) {
+    #list { width:100%; border:0; }
+    #chat { display:none; }
+    #app.in-chat #list { display:none; }
+    #app.in-chat #chat { display:flex; }
+  }
+  @media (min-width:761px) { #back { display:none; } }
+
+  .top { display:flex; align-items:center; gap:12px; padding:14px 16px 6px; padding-top:calc(14px + env(safe-area-inset-top,0px)); }
+  .top h1 { margin:0; font-size:28px; letter-spacing:-.02em; flex:1; }
+  .conn { display:inline-flex; align-items:center; gap:7px; margin:0 16px 10px; padding:5px 11px; border-radius:999px;
+          background:var(--raised); font-size:13px; color:var(--muted); width:max-content; }
+  .conn::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--bad); }
+  .conn.on::before { background:var(--ok); box-shadow:0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .search { margin:0 16px 10px; position:relative; }
+  .search svg { position:absolute; left:12px; top:50%; translate:0 -50%; width:18px; height:18px; color:var(--muted); }
+  .search input { padding-left:38px; }
+  .chips { display:flex; gap:8px; padding:0 16px 10px; overflow-x:auto; }
+  .chip { padding:7px 14px; border-radius:999px; background:var(--raised); color:var(--muted); font-size:14px; white-space:nowrap; }
+  .chip[aria-pressed=true] { background:var(--ink); color:var(--bg); }
+
+  .strip { padding:4px 16px 10px; }
+  .strip h2 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .strip ul { list-style:none; margin:0; padding:0; display:flex; gap:14px; overflow-x:auto; }
+  .strip li button { display:grid; justify-items:center; gap:4px; width:52px; font-size:12px; color:var(--muted); }
+  .strip li span.n { max-width:52px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  #rows { list-style:none; margin:0; padding:0 8px 90px; overflow-y:auto; flex:1; }
+  .row { width:100%; display:flex; align-items:center; gap:12px; padding:10px; border-radius:16px; text-align:left; }
+  .row:hover { background:var(--raised); }
+  .row.active { background:var(--raised); box-shadow:inset 3px 0 0 var(--accent); }
+  .row .body { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
+  .row .l1, .row .l2 { display:flex; gap:8px; align-items:center; }
+  .row .t { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .tm { font-size:12px; color:var(--muted); }
+  .row .pv { flex:1; min-width:0; font-size:14px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row.unread .pv { color:var(--ink); }
+  .row.unread .tm { color:var(--accent); font-weight:600; }
+  :root[data-theme=light] .row.unread .tm { color:var(--ink); }
+  .badge { min-width:22px; height:22px; padding:0 7px; border-radius:11px; background:var(--accent); color:var(--on-accent);
+           font-size:12px; font-weight:700; display:grid; place-items:center; }
+  .none { text-align:center; color:var(--muted); padding:30px 20px; }
+
+  .fab { position:absolute; right:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px)); width:58px; height:58px; border-radius:20px;
+         background:var(--accent); color:var(--on-accent); display:grid; place-items:center; box-shadow:var(--shadow); }
+  .fab svg { width:26px; height:26px; stroke-width:2.4; }
+
+  /* ---------- chat view ---------- */
+  .chead { display:flex; align-items:center; gap:12px; padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top,0px));
+           background:var(--panel); border-bottom:1px solid var(--line); min-height:66px; }
+  .icon { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; color:var(--ink); }
+  .icon:hover { background:var(--raised); }
+  .ctitle { flex:1; min-width:0; display:grid; }
+  .ctitle b { font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ctitle span { font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ctitle span.on { color:var(--ok); }
+  #placeholder { margin:auto; text-align:center; color:var(--muted); padding:24px; }
+  #placeholder .logo { justify-content:center; margin-bottom:14px; color:var(--ink); }
+
+  #logs { flex:1; min-height:0; display:flex; position:relative; }
+  .log { flex:1; overflow-y:auto; padding:16px 14px 10px; display:flex; flex-direction:column; gap:3px; }
+  .day { align-self:center; margin:12px 0 8px; font-size:12px; color:var(--muted); background:var(--raised); padding:3px 12px; border-radius:999px; }
+  .m { display:flex; flex-direction:column; max-width:min(78%,560px); align-self:flex-start; }
+  .m.mine { align-self:flex-end; align-items:flex-end; }
+  .m + .m.mine, .m.mine + .m:not(.mine) { margin-top:8px; }
+  .m .who { font-size:12px; font-weight:600; margin:6px 12px 2px; }
+  .b { padding:8px 13px 6px; border-radius:var(--radius) var(--radius) var(--radius) 6px; background:var(--theirs);
+       line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
+  :root[data-theme=light] .m:not(.mine) .b { box-shadow:0 1px 0 var(--line); }
+  .mine .b { background:var(--mine); color:var(--on-mine); border-radius:var(--radius) var(--radius) 6px var(--radius); }
+  .b a { color:inherit; text-decoration:underline; }
+  .meta { display:flex; justify-content:flex-end; align-items:center; gap:5px; margin-top:2px; font-size:11px; opacity:.7;
+          font-variant-numeric:tabular-nums; }
+  .meta svg { width:14px; height:14px; stroke-width:2.6; }
+  .m.pending .b { opacity:.6; }
+  .m.failed .b { background:transparent; color:var(--ink); border:1.5px dashed var(--bad); }
+  .fail { display:flex; gap:12px; align-items:center; margin:4px 4px 0; font-size:13px; color:var(--bad); }
+  .fail button { font-size:13px; font-weight:600; color:var(--ink); text-decoration:underline; }
+  @media (prefers-reduced-motion:no-preference) { .m.new { animation:pop .18s ease-out; } @keyframes pop { from { opacity:0; transform:translateY(6px); } } }
+
+  #jump { position:absolute; left:50%; bottom:12px; translate:-50% 0; padding:8px 16px; border-radius:999px; font-size:14px; font-weight:600;
+          background:var(--ink); color:var(--bg); box-shadow:var(--shadow); }
+
+  .bar { display:flex; align-items:flex-end; gap:10px; padding:10px 12px; padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+         background:var(--panel); border-top:1px solid var(--line); }
+  .box { flex:1; position:relative; }
+  #text { width:100%; resize:none; max-height:140px; line-height:1.35; padding:11px 16px; border-radius:22px; border:1.5px solid var(--line);
+          background:var(--raised); display:block; }
+  #text:focus { outline:none; border-color:var(--accent); }
+  #count { position:absolute; right:14px; top:-20px; font-size:12px; color:var(--muted); }
+  #count.over { color:var(--bad); }
+  #send { width:46px; height:46px; flex:none; border-radius:50%; background:var(--accent); color:var(--on-accent); display:grid; place-items:center; }
+  #send:disabled { opacity:.35; cursor:default; }
+
+  /* ---------- bottom sheets (new chat, menu) ---------- */
+  dialog.sheet { border:0; padding:8px 18px 18px; margin:auto auto 0; width:min(520px,100%); max-height:86dvh; border-radius:24px 24px 0 0;
+                 background:var(--panel); color:var(--ink); box-shadow:var(--shadow); padding-bottom:calc(18px + env(safe-area-inset-bottom,0px)); }
+  @media (min-width:761px) { dialog.sheet { margin:auto; border-radius:24px; } }
+  dialog.sheet::backdrop { background:rgba(0,0,0,.5); }
+  .grip { width:40px; height:5px; border-radius:3px; background:var(--line); margin:4px auto 12px; }
+  .sheet h2 { margin:0 0 12px; font-size:20px; }
+  .seg { display:grid; grid-template-columns:1fr 1fr; padding:4px; border-radius:14px; background:var(--raised); margin-bottom:12px; }
+  .seg button { padding:9px; border-radius:10px; font-weight:600; color:var(--muted); }
+  .seg button[aria-selected=true] { background:var(--panel); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .people { list-style:none; margin:0; padding:0; max-height:46dvh; overflow-y:auto; }
+  .people button, .people label { width:100%; display:flex; align-items:center; gap:12px; padding:9px 6px; border-radius:12px; cursor:pointer; text-align:left; }
+  .people button:hover, .people label:hover { background:var(--raised); }
+  .people .nm { flex:1; font-weight:600; }
+  .people .st { font-size:13px; color:var(--muted); }
+  .people input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); }
+  .stack { display:grid; gap:10px; }
+  .menu-me { display:flex; gap:14px; align-items:center; margin-bottom:12px; }
+  .menu-me b { font-size:18px; display:block; }
+  .item { width:100%; display:flex; align-items:center; gap:14px; padding:13px 8px; border-radius:12px; text-align:left; }
+  .item:hover { background:var(--raised); }
+  .item .v { margin-left:auto; color:var(--muted); font-size:14px; }
+  .item.danger { color:var(--bad); }
+
+  .toast { position:fixed; left:50%; bottom:90px; translate:-50% 20px; opacity:0; pointer-events:none; z-index:30;
+           padding:10px 16px; border-radius:12px; background:var(--ink); color:var(--bg); font-size:14px; transition:.2s; max-width:90%; }
+  .toast.show { opacity:1; translate:-50% 0; }
 </style>
 </head>
 <body>
-<header><span>Group chat</span><span id="status">connecting...</span></header>
-<div id="log"></div>
-<form id="f"><input id="t" autocomplete="off" placeholder="Message"><button>Send</button></form>
+
+<!-- ===== login ===== -->
+<div id="login">
+  <form class="auth" id="loginForm">
+    <div class="logo"><i></i><span>LAN&nbsp;Chat</span></div>
+    <h1>Chat with everyone on this Wi-Fi.</h1>
+    <p class="muted">Log in on any phone and your whole history comes with you.</p>
+    <div class="seg" role="tablist">
+      <button type="button" role="tab" id="tLogin" aria-selected="true">Log in</button>
+      <button type="button" role="tab" id="tRegister" aria-selected="false">Create account</button>
+    </div>
+    <input id="nameIn" class="field" maxlength="20" placeholder="Username, e.g. alia" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <input id="pwIn" class="field" type="password" placeholder="Password" autocomplete="current-password">
+    <p class="err" id="nameErr"></p>
+    <button class="btn accent" id="nameGo">Log in</button>
+  </form>
+</div>
+
+<div id="app">
+  <!-- ===== chat list ===== -->
+  <aside id="list">
+    <div class="top">
+      <h1>Chats</h1>
+      <button class="icon" id="menuBtn" aria-label="Menu"><span id="meAv" class="av sm"></span></button>
+    </div>
+    <div id="status" class="conn">Connecting…</div>
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      <input id="search" class="field" type="search" placeholder="Search" autocomplete="off" autocapitalize="off">
+    </div>
+    <div class="chips" role="toolbar" aria-label="Filter">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="people" aria-pressed="false">People</button>
+      <button class="chip" data-f="groups" aria-pressed="false">Groups</button>
+      <button class="chip" data-f="unread" aria-pressed="false">Unread</button>
+    </div>
+    <section class="strip" id="strip" hidden>
+      <h2>Online now</h2>
+      <ul id="onlineList"></ul>
+    </section>
+    <ul id="rows"></ul>
+    <button class="fab" id="fab" aria-label="New chat or group"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </aside>
+
+  <!-- ===== open chat ===== -->
+  <main id="chat">
+    <header class="chead" id="chead" hidden>
+      <button class="icon" id="back" aria-label="Back to chats"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="cAv" class="av sm"></span>
+      <div class="ctitle"><b id="cTitle"></b><span id="cSub"></span></div>
+    </header>
+    <div id="placeholder"><div class="logo"><i></i></div>Pick a chat on the left, or tap + to start one.</div>
+    <div id="logs" aria-live="polite" hidden><button id="jump" hidden></button></div>
+    <div class="bar" id="bar" hidden>
+      <div class="box">
+        <span id="count" hidden></span>
+        <textarea id="text" rows="1" placeholder="Message" maxlength="500"></textarea>
+      </div>
+      <button id="send" aria-label="Send" disabled><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </main>
+</div>
+
+<!-- ===== new chat / new group ===== -->
+<dialog class="sheet" id="newSheet">
+  <div class="grip"></div>
+  <h2>New conversation</h2>
+  <div class="seg" role="tablist">
+    <button role="tab" id="tPerson" aria-selected="true">Person</button>
+    <button role="tab" id="tGroup" aria-selected="false">Group</button>
+  </div>
+  <div id="pPerson" class="stack">
+    <input id="pSearch" class="field" type="search" placeholder="Search people" autocomplete="off" autocapitalize="off">
+    <ul class="people" id="pList"></ul>
+  </div>
+  <form id="pGroup" class="stack" hidden>
+    <input id="gName" class="field" maxlength="20" placeholder="Group name (up to 20 characters)" autocomplete="off">
+    <span class="muted" id="gCount">Pick at least 1 person</span>
+    <ul class="people" id="gList"></ul>
+    <p class="err" id="gErr"></p>
+    <button class="btn accent" id="gGo" disabled>Create group</button>
+  </form>
+  <button class="btn ghost" data-close>Cancel</button>
+</dialog>
+
+<!-- ===== menu ===== -->
+<dialog class="sheet" id="menuSheet">
+  <div class="grip"></div>
+  <div class="menu-me"><span id="menuAv" class="av"></span><div><b id="menuName"></b><span class="muted" id="menuConn"></span></div></div>
+  <button class="item" id="themeBtn"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>Theme<span class="v" id="themeV"></span></button>
+  <button class="item" id="rttBtn"><svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1116 0"/><path d="M12 16l4-5"/></svg>My message speed<span class="v" id="rttV">–</span></button>
+  <a class="item" href="/stats.html" style="color:inherit;text-decoration:none"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Server stats</a>
+  <button class="item danger" id="logout"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 8l-4 4 4 4M6 12h10"/></svg>Log out</button>
+  <button class="btn ghost" data-close>Close</button>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
 <script>
-const name = prompt("Your name?") || "Anon";
-const seen = new Set();   // message ids already shown -> prevents duplicates
-let lastId = 0;           // highest id seen -> asked back from server on reconnect
-let ws;
+"use strict";
+/* ===== HOW IT WORKS =====
+   1. NO MESSAGE LOSS     Every sent message gets a unique client_id and waits in `pending` until the server echoes
+                          it back. Pending messages are also saved in localStorage, so closing or reloading the page
+                          doesn't lose them. On every (re)connect all pending messages are sent again.
+   2. NO DUPLICATES       Each server message has a unique id kept in `seen`; repeats are ignored. A resent message keeps
+                          its client_id, so the server stores it only once.
+   3. SYNC ON RECONNECT   `hello` carries last_id (highest id seen), so the server replays only what we missed.
+   4. REJECTED MESSAGES   The server answers {type:"error", client_id} (e.g. "not a member", "message too long").
+                          That message leaves `pending` and shows "Not sent" with Retry / Delete.
+   5. AUTO-RECONNECT      Retry with a short backoff, plus an instant retry when the network or the screen returns.
+   6. SAFE RENDERING      Text goes in with textContent / text nodes, never innerHTML, so HTML can't be injected.
+   7. LATENCY             Time from sending to the server's echo (round trip), shown in the menu.
+   8. ACCOUNTS            "Create account" sends {type:"register"}, "Log in" sends {type:"hello"} with the password.
+                          The server answers "welcome" with a token; the page keeps the token (never the password),
+                          so reloads and reconnects log in with it.
+   9. HEARTBEAT           Every 4 s the page sends {type:"ping"}. If nothing at all arrived for 9 s the link is
+                          dead (e.g. airplane mode without an "offline" event), so the page reconnects by itself.
+   PROTOCOL  ws://<laptop-ip>:8765
+     send:    {type:"register", name, password, last_id}   {type:"hello", name, password | token, last_id}   {type:"ping"}
+              {type:"msg", client_id, text, to?|group?}     (to = user name, group = group id NUMBER, none = everyone)
+              {type:"create_group", name, members:[...]}
+     receive: {type:"welcome", name, token}  {type:"pong"}
+              {type:"msg", id, sender, text, ts, client_id, to, group}
+              {type:"users", names}  {type:"groups", groups:[{id,name,members}]}  {type:"presence", users}
+              {type:"error", reason, client_id}                                                                   */
+const WS_PORT = 8765, MAX_TEXT = 500;
 
-function show(m) {
-  if (seen.has(m.id)) return;
-  seen.add(m.id); lastId = Math.max(lastId, m.id);
-  const d = document.createElement("div");
-  d.className = "m" + (m.sender === name ? " me" : "");
-  const s = document.createElement("small"); s.textContent = m.sender;
-  d.append(s, document.createTextNode(m.text));
-  log.append(d); log.scrollTop = log.scrollHeight;
+// ---------- state ----------
+let user, ws, timer, retry = 0, lastId = 0;
+let auth = null;                   // how to log in on the next connect: {password, register} or {token}
+let joined = false, lastHeard = 0; // joined = the server accepted the login; lastHeard = time of the last frame
+let current = null, filter = "all", newBelow = 0;
+let allUsers = [], online = new Set(), connected = false, wantGroup = null;
+const seen = new Set();             // server ids already shown
+const pending = [];                 // {cid, text, key, target, ts, el, sentAt}
+const rtts = [];                    // round trips in ms
+const chats = new Map();            // key -> {key, title, target, log, unread, last, lastDay, members, lastSender}
+let readUpTo = {};                  // key -> highest id the user has seen in that chat (saved, so reloads don't show old messages as new)
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const svg = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24");
+                      const p = document.createElementNS(s.namespaceURI, "path"); p.setAttribute("d", d); s.append(p); return s; };
+const gap = (el) => el.scrollHeight - el.scrollTop - el.clientHeight;
+const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);   // randomUUID needs HTTPS
+const isTouch = matchMedia("(pointer: coarse)").matches;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const ICON_CLOCK = "M12 7v5l3 2M12 21a9 9 0 110-18 9 9 0 010 18z", ICON_CHECK = "M5 12.5l4.5 4.5L19 7";
+
+function dayLabel(ts) {
+  const d = new Date(ts * 1000).toDateString(), now = new Date(), y = new Date(now - 864e5);
+  return d === now.toDateString() ? "Today" : d === y.toDateString() ? "Yesterday"
+       : new Date(ts * 1000).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+function shortTime(ts) {
+  return new Date(ts * 1000).toDateString() === new Date().toDateString() ? hhmm(ts)
+       : new Date(ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+}
+function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+// Turns http(s) links into <a> elements built with DOM calls (never innerHTML); javascript: links can't match.
+function linkify(el, text) {
+  text.split(/(https?:\/\/\S+)/).forEach((part, i) => {
+    if (i % 2 === 0) { if (part) el.append(part); return; }
+    const [, url, trail] = part.match(/^(.*?)([.,;:!?)\]]*)$/);
+    const a = mk("a", "", url); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    el.append(a, trail);
+  });
 }
 
-function connect() {
-  ws = new WebSocket(`ws://${location.hostname}:8765`);
-  ws.onopen = () => {
-    status.textContent = "online";
-    ws.send(JSON.stringify({type: "hello", name, last_id: lastId}));
-  };
-  ws.onmessage = e => show(JSON.parse(e.data));
-  ws.onclose = () => { status.textContent = "offline, retrying..."; setTimeout(connect, 1500); };
+function paintAvatar(el, key, title) {
+  const name = (title || "?").replace(/^#\s*/, "");
+  let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) % 360;
+  el.style.setProperty("--h", h);
+  el.textContent = key === "all" ? "#" : [...name][0] || "?";
+  el.classList.toggle("group", key.startsWith("g:"));
+  el.classList.toggle("room", key === "all");
+  el.classList.toggle("on", key.startsWith("u:") && online.has(name));
 }
-f.onsubmit = e => {
-  e.preventDefault();
-  if (t.value.trim() && ws.readyState === 1) {
-    ws.send(JSON.stringify({type: "msg", text: t.value})); t.value = "";
+
+// ---------- chats ----------
+function ensureChat(key, title, target) {
+  if (chats.has(key)) return chats.get(key);
+  const log = mk("div", "log"); log.hidden = true;
+  log.onscroll = () => { if (!log.hidden && gap(log) < 80) { newBelow = 0; updateJump(); } };
+  $("logs").append(log);
+  const c = { key, title, target, log, unread: 0, last: null, lastDay: "", members: null, lastSender: null };
+  chats.set(key, c);
+  return c;
+}
+
+// Which chat does a message belong to? A private chat is named after the OTHER person.
+function chatOf(m) {
+  if (m.group != null) return ["g:" + m.group, "Group " + m.group, { group: m.group }];
+  if (m.to) { const o = m.sender === user ? m.to : m.sender; return ["u:" + o, o, { to: o }]; }
+  return ["all", "Everyone", {}];
+}
+
+function openChat(key) {
+  current = key;
+  const c = chats.get(key);
+  for (const x of chats.values()) x.log.hidden = x !== c;
+  c.unread = 0; markRead(c);
+  $("app").classList.add("in-chat");
+  $("placeholder").hidden = true; $("chead").hidden = $("logs").hidden = $("bar").hidden = false;
+  c.log.scrollTop = c.log.scrollHeight;
+  newBelow = 0; updateJump(); updateHeader(); renderList();
+  if (!isTouch) $("text").focus();
+}
+
+function closeChat() {
+  current = null;
+  $("app").classList.remove("in-chat");
+  $("placeholder").hidden = false; $("chead").hidden = $("logs").hidden = $("bar").hidden = true;
+  renderList();
+}
+
+function markRead(c) {
+  if (c.last?.id) { readUpTo[c.key] = Math.max(readUpTo[c.key] || 0, c.last.id); store.set("chat_read_" + user, readUpTo); }
+}
+
+function updateHeader() {
+  if (!current) return;
+  const c = chats.get(current);
+  paintAvatar($("cAv"), c.key, c.title);
+  $("cTitle").textContent = c.title;
+  const sub = $("cSub"); let text, on = false;
+  if (!connected) text = "Waiting for connection…";
+  else if (current === "all") { text = `Public room · ${online.size} online`; on = online.size > 1; }
+  else if (current.startsWith("u:")) { on = online.has(c.title); text = on ? "Online" : "Offline"; }
+  else if (c.members) { const n = c.members.filter((x) => online.has(x)).length; text = `${c.members.length} members · ${n} online`; }
+  else text = "Group";
+  sub.textContent = text; sub.className = on ? "on" : "";
+}
+
+function updateJump() { $("jump").hidden = !newBelow; $("jump").textContent = `↓ ${newBelow} new message${newBelow > 1 ? "s" : ""}`; }
+
+// ---------- chat list ----------
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = [...chats.values()]
+    .filter((c) => filter === "all" || (filter === "people" && c.key.startsWith("u:")) || (filter === "groups" && c.key.startsWith("g:"))
+                   || (filter === "unread" && c.unread > 0))
+    .filter((c) => !q || c.title.toLowerCase().includes(q))
+    .sort((a, b) => (b.key === "all") - (a.key === "all") || (b.last?.ts || 0) - (a.last?.ts || 0) || a.title.localeCompare(b.title));
+
+  $("rows").replaceChildren(...list.map((c) => {
+    const li = mk("li"), b = mk("button", "row" + (c.key === current ? " active" : "") + (c.unread ? " unread" : ""));
+    b.onclick = () => openChat(c.key);
+    const av = mk("span", "av"); paintAvatar(av, c.key, c.title);
+    const body = mk("span", "body"), l1 = mk("span", "l1"), l2 = mk("span", "l2");
+    l1.append(mk("span", "t", c.title));
+    if (c.last) l1.append(mk("span", "tm", shortTime(c.last.ts)));
+    let pv;
+    if (c.last) pv = (c.last.sender === user ? "You: " : c.key.startsWith("u:") ? "" : c.last.sender + ": ") + c.last.text.replace(/\s+/g, " ");
+    else pv = c.key === "all" ? "Everyone on the Wi-Fi" : c.members ? c.members.join(", ") : online.has(c.title) ? "Online" : "Say hi";
+    const p = mk("span", "pv", pv); p.dir = "auto"; l2.append(p);
+    if (c.unread) l2.append(mk("span", "badge", c.unread > 99 ? "99+" : c.unread));
+    body.append(l1, l2); b.append(av, body); li.append(b);
+    return li;
+  }));
+  if (!list.length) $("rows").append(mk("li", "none", q || filter !== "all" ? "Nothing matches." : "No chats yet."));
+
+  // online strip: everyone online except me
+  const others = [...online].filter((n) => n !== user).sort();
+  $("strip").hidden = !others.length || filter === "groups";
+  $("onlineList").replaceChildren(...others.map((n) => {
+    const li = mk("li"), b = mk("button"), av = mk("span", "av");
+    ensureChatQuiet(n); paintAvatar(av, "u:" + n, n);
+    b.append(av, mk("span", "n", n)); b.onclick = () => openChat("u:" + n); li.append(b); return li;
+  }));
+}
+const ensureChatQuiet = (n) => ensureChat("u:" + n, n, { to: n });
+
+// ---------- drawing one message ----------
+function render(chat, m, state) {
+  const mine = m.sender === user;
+  const el = mk("div", "m" + (mine ? " mine" : "") + (state ? " " + state : ""));
+  const day = new Date(m.ts * 1000).toDateString();
+  if (day !== chat.lastDay) { chat.lastDay = day; chat.lastSender = null; chat.log.append(mk("div", "day", dayLabel(m.ts))); }
+  if (!mine && chat.key !== "all" && !chat.key.startsWith("g:")) {}            // private chat: the header already says who
+  else if (!mine && chat.lastSender !== m.sender) {
+    const w = mk("div", "who", m.sender); let h = 0; for (const ch of m.sender) h = (h * 31 + ch.codePointAt(0)) % 360;
+    w.style.color = `hsl(${h} 70% ${document.documentElement.dataset.theme === "light" ? 35 : 70}%)`; el.append(w);
   }
+  chat.lastSender = m.sender;
+  const b = mk("div", "b"); b.dir = "auto"; linkify(b, m.text);
+  const meta = mk("div", "meta");
+  b.append(meta); el.append(b);
+  setMeta(el, state === "pending" ? "pending" : "sent", m.ts);
+
+  const near = gap(chat.log) < 80;
+  chat.log.append(el);
+  if (near || mine) chat.log.scrollTop = chat.log.scrollHeight;
+  else if (!chat.log.hidden) { newBelow++; updateJump(); }
+  return el;
+}
+
+function setMeta(el, kind, ts) {
+  const meta = el.querySelector(".meta"); meta.replaceChildren();
+  if (kind === "pending") meta.append(svg(ICON_CLOCK), "Sending");
+  else { meta.append(hhmm(ts)); if (el.classList.contains("mine")) meta.append(svg(ICON_CHECK)); }
+}
+
+// ---------- incoming ----------
+function handleMsg(m) {
+  if (!Number.isInteger(m.id) || seen.has(m.id)) return;
+  seen.add(m.id); lastId = Math.max(lastId, m.id);
+  const [key, title, target] = chatOf(m), chat = ensureChat(key, title, target);
+  chat.last = m;
+
+  if (m.sender === user) {
+    const i = pending.findIndex((p) => p.cid === m.client_id);
+    if (i >= 0) {                                           // the server confirmed MY message: update the faded bubble
+      const p = pending.splice(i, 1)[0]; savePending();
+      if (p.sentAt) { rtts.push(performance.now() - p.sentAt); }
+      p.el.classList.remove("pending"); setMeta(p.el, "sent", m.ts);
+      if (key === current) markRead(chat);
+      renderList();
+      return;
+    }
+  }
+  render(chat, m, key === current ? "new" : "");
+  if (m.sender !== user && m.id > (readUpTo[key] || 0)) {
+    if (key === current && document.visibilityState === "visible") markRead(chat); else chat.unread++;
+  }
+  scheduleList();
+}
+
+// many messages arrive at once during a replay: redraw the list once, not once per message
+let listQueued = false;
+function scheduleList() { if (!listQueued) { listQueued = true; requestAnimationFrame(() => { listQueued = false; renderList(); updateHeader(); }); } }
+
+// The server refused a message: stop resending it and show "Not sent" with Retry / Delete.
+function handleError(e) {
+  const i = e.client_id ? pending.findIndex((p) => p.cid === e.client_id) : -1;
+  if (i < 0) { toast("Server: " + e.reason); return; }
+  const p = pending.splice(i, 1)[0]; savePending();
+  p.el.classList.remove("pending"); p.el.classList.add("failed");
+  p.el.querySelector(".meta").replaceChildren("Not sent");
+  const row = mk("div", "fail", reasonText(e.reason) + " ");
+  const again = mk("button", "", "Retry"), del = mk("button", "", "Delete");
+  again.onclick = () => { row.remove(); p.el.classList.replace("failed", "pending"); setMeta(p.el, "pending");
+                          p.cid = newId(); pending.push(p); savePending(); trySend(p); };
+  del.onclick = () => p.el.remove();
+  row.append(again, del); p.el.append(row);
+}
+const reasonText = (r) => ({ "not a member": "You're not in this group.", "message too long": `Too long (max ${MAX_TEXT}).` })[r] || r;
+
+function handleGroups(list) {
+  list.forEach((g) => {
+    const c = ensureChat("g:" + g.id, "", { group: g.id });
+    c.title = g.name; c.members = g.members || [];
+    if (wantGroup === g.name) { wantGroup = null; openChat("g:" + g.id); }
+  });
+  renderList(); updateHeader();
+}
+
+// ---------- connection ----------
+function sendJSON(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); return true; }
+  return false;
+}
+function trySend(p) { if (joined && sendJSON({ type: "msg", client_id: p.cid, text: p.text, ...p.target })) p.sentAt = performance.now(); }
+
+function connect(force) {
+  if (!force && ws && ws.readyState <= 1) return;           // never two sockets
+  clearTimeout(timer);
+  if (ws) try { ws.close(); } catch {}
+  const sock = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:${WS_PORT}`);
+  sock.onopen = () => {
+    if (sock !== ws) return;
+    retry = 0; lastHeard = Date.now();
+    // log in (or register) and ask for missed messages; pending ones are resent after "welcome"
+    sendJSON({ type: auth.register ? "register" : "hello", name: user, last_id: lastId,
+               ...(auth.token ? { token: auth.token } : { password: auth.password }) });
+  };
+  sock.onmessage = (e) => {
+    if (sock !== ws) return;
+    lastHeard = Date.now();
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === "welcome") { onWelcome(m); return; }
+    if (m.type === "error" && !joined) { loginFailed(m.reason); return; }
+    if (m.type === "msg") handleMsg(m);
+    else if (m.type === "users") { allUsers = m.names || []; }
+    else if (m.type === "presence") { online = new Set(m.users || []); renderList(); updateHeader(); }
+    else if (m.type === "groups") handleGroups(m.groups || []);
+    else if (m.type === "error") handleError(m);
+  };
+  sock.onclose = () => {
+    if (sock !== ws || !user) return;                        // old socket, or logged out
+    joined = false; setStatus(false); online = new Set(); renderList();
+    timer = setTimeout(() => connect(), Math.min(500 * 2 ** retry++, 3000));   // 0.5s, 1s, 2s, then 3s at most
+  };
+  sock.onerror = () => sock.close();
+}
+
+// The server accepted the login: remember the token (not the password) and show the app.
+function onWelcome(m) {
+  joined = true; auth = { token: m.token }; $("nameGo").disabled = false; $("pwIn").value = "";
+  try { localStorage.setItem("chat_user", user); localStorage.setItem("chat_token_" + user, m.token); } catch {}
+  $("login").hidden = true; setStatus(true);
+  pending.forEach(trySend);                                 // resend everything unconfirmed
+}
+
+// Wrong password, name taken, ...: stop reconnecting and go back to the login screen.
+function loginFailed(reason) {
+  const name = user; user = null;
+  try { localStorage.removeItem("chat_token_" + name); localStorage.removeItem("chat_user"); } catch {}
+  clearTimeout(timer); if (ws) try { ws.close(); } catch {}
+  $("login").hidden = false; $("nameIn").value = name; $("pwIn").value = "";
+  $("nameErr").textContent = reason[0].toUpperCase() + reason.slice(1) + ".";
+  $("nameGo").disabled = false;
+}
+
+// Heartbeat: an open socket that has been silent for 9 s is dead, so reconnect without waiting.
+setInterval(() => {
+  if (!user || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (Date.now() - lastHeard > 9000) { retry = 0; connect(true); return; }
+  sendJSON({ type: "ping" });
+}, 4000);
+
+function setStatus(on) {
+  connected = on;
+  $("status").classList.toggle("on", on);
+  const waiting = pending.length ? ` · ${pending.length} waiting` : "";
+  $("status").textContent = on ? `Connected to ${location.hostname}` : `Offline, reconnecting…${waiting}`;
+  updateHeader();
+}
+
+addEventListener("offline", () => { setStatus(false); if (ws) try { ws.close(); } catch {} });
+addEventListener("online", () => { if (user) { retry = 0; connect(true); } });
+document.addEventListener("visibilitychange", () => {
+  if (!user || document.visibilityState !== "visible") return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) { retry = 0; connect(); }
+  if (current) { const c = chats.get(current); c.unread = 0; markRead(c); renderList(); }
+});
+
+// ---------- outgoing ----------
+function savePending() { store.set("chat_pending_" + user, pending.map(({ cid, text, key, title, target, ts }) => ({ cid, text, key, title, target, ts }))); }
+
+function sendMessage() {
+  const box = $("text"), text = box.value;                  // NOT trimmed: sent exactly as typed
+  if (!text.trim() || !current || text.length > MAX_TEXT) return;
+  const chat = chats.get(current), ts = Date.now() / 1000;
+  const p = { cid: newId(), text, key: current, title: chat.title, target: chat.target, ts };
+  p.el = render(chat, { sender: user, text, ts }, "pending");
+  pending.push(p); savePending(); trySend(p);
+  box.value = ""; onType(); if (!isTouch) box.focus();
+}
+
+function onType() {
+  const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 3, 140) + "px";
+  const n = t.value.length; $("count").hidden = n < MAX_TEXT - 100;
+  $("count").textContent = `${n}/${MAX_TEXT}`; $("count").classList.toggle("over", n >= MAX_TEXT);
+  $("send").disabled = !t.value.trim();
+}
+
+// ---------- new chat / group sheet ----------
+function personRow(n, onPick, checkbox) {
+  const li = mk("li"), el = mk(checkbox ? "label" : "button"), av = mk("span", "av sm");
+  paintAvatar(av, "u:" + n, n);
+  const t = mk("span", "nm", n), s = mk("span", "st", online.has(n) ? "online" : "");
+  if (checkbox) { const c = mk("input"); c.type = "checkbox"; c.value = n; c.onchange = onPick; el.append(av, t, s, c); }
+  else { el.onclick = () => onPick(n); el.append(av, t, s); }
+  li.append(el); return li;
+}
+function others() { return [...new Set([...allUsers, ...online])].filter((n) => n !== user).sort((a, b) => online.has(b) - online.has(a) || a.localeCompare(b)); }
+
+function fillPeople() {
+  const q = $("pSearch").value.trim().toLowerCase();
+  const list = others().filter((n) => n.toLowerCase().includes(q));
+  $("pList").replaceChildren(...list.map((n) => personRow(n, (name) => { ensureChatQuiet(name); $("newSheet").close(); openChat("u:" + name); })));
+  if (!list.length) $("pList").append(mk("li", "none", allUsers.length > 1 ? "No match." : "No one else has joined yet."));
+}
+function groupCheck() {
+  const n = $("gList").querySelectorAll("input:checked").length;
+  $("gCount").textContent = n ? `${n} selected` : "Pick at least 1 person";
+  $("gGo").disabled = !n || !$("gName").value.trim();
+}
+function sheetTab(group) {
+  $("tPerson").setAttribute("aria-selected", !group); $("tGroup").setAttribute("aria-selected", group);
+  $("pPerson").hidden = group; $("pGroup").hidden = !group;
+}
+$("fab").onclick = () => {
+  $("pSearch").value = ""; fillPeople();
+  $("gName").value = ""; $("gErr").textContent = "";
+  $("gList").replaceChildren(...others().map((n) => personRow(n, groupCheck, true))); groupCheck();
+  sheetTab(false); $("newSheet").showModal();
 };
-connect();
+$("tPerson").onclick = () => sheetTab(false);
+$("tGroup").onclick = () => sheetTab(true);
+$("pSearch").oninput = fillPeople;
+$("gName").oninput = groupCheck;
+$("pGroup").onsubmit = (e) => {
+  e.preventDefault();
+  const name = $("gName").value.trim(), members = [...$("gList").querySelectorAll("input:checked")].map((c) => c.value);
+  if (!joined) { $("gErr").textContent = "You're offline. Try again when connected."; return; }
+  wantGroup = name;
+  sendJSON({ type: "create_group", name, members });
+  $("newSheet").close(); toast(`Creating “${name}”…`);
+};
+document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => b.closest("dialog").close());
+document.querySelectorAll("dialog").forEach((d) => d.onclick = (e) => { if (e.target === d) d.close(); });
+
+// ---------- menu ----------
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelector("meta[name=theme-color]").content = t === "light" ? "#f4f2ed" : "#101418";
+  $("themeV").textContent = t === "light" ? "Light" : "Dark";
+}
+$("menuBtn").onclick = () => {
+  paintAvatar($("menuAv"), "u:" + user, user); $("menuName").textContent = user;
+  $("menuConn").textContent = connected ? `Connected · ${online.size} online` : "Offline";
+  if (rtts.length) {
+    const s = [...rtts].sort((a, b) => a - b);
+    $("rttV").textContent = `${s[s.length >> 1].toFixed(1)} ms median · ${s.length} msgs`;
+  }
+  $("menuSheet").showModal();
+};
+$("themeBtn").onclick = () => { const t = document.documentElement.dataset.theme === "light" ? "dark" : "light"; applyTheme(t); store.set("chat_theme", t); };
+$("rttBtn").onclick = () => {
+  if (!rtts.length) return toast("Send a few messages first.");
+  const s = [...rtts].sort((a, b) => a - b), avg = s.reduce((a, b) => a + b, 0) / s.length, f = (x) => x.toFixed(1) + " ms";
+  toast(`${s.length} msgs · avg ${f(avg)} · min ${f(s[0])} · max ${f(s[s.length - 1])}`);
+};
+$("logout").onclick = () => {
+  try { localStorage.removeItem("chat_user"); localStorage.removeItem("chat_token_" + user); } catch {}
+  location.reload();
+};
+
+// ---------- startup ----------
+function start(name, how) {
+  if (user === name && ws && ws.readyState <= 1) return;
+  user = name; auth = how; joined = false;
+  for (const c of chats.values()) c.log.remove();           // a different user may log in after a failed try
+  chats.clear(); seen.clear(); pending.length = 0; lastId = 0; current = null;
+  readUpTo = store.get("chat_read_" + user, {});
+  paintAvatar($("meAv"), "u:" + user, user);
+  ensureChat("all", "Everyone", {});
+  // messages that were still unsent when the page was closed: show them and send them again
+  for (const p of store.get("chat_pending_" + user, [])) {
+    const chat = ensureChat(p.key, p.title, p.target);
+    p.el = render(chat, { sender: user, text: p.text, ts: p.ts }, "pending"); pending.push(p);
+  }
+  renderList();
+  if (matchMedia("(min-width:761px)").matches) openChat("all"); else closeChat();
+  connect(true);
+}
+
+let registering = false;
+function authTab(reg) {
+  registering = reg;
+  $("tLogin").setAttribute("aria-selected", !reg); $("tRegister").setAttribute("aria-selected", reg);
+  $("nameGo").textContent = reg ? "Create account" : "Log in";
+  $("pwIn").placeholder = reg ? "Password (at least 4 characters)" : "Password";
+  $("pwIn").autocomplete = reg ? "new-password" : "current-password";
+  $("nameErr").textContent = "";
+}
+$("tLogin").onclick = () => authTab(false);
+$("tRegister").onclick = () => authTab(true);
+
+$("loginForm").onsubmit = (e) => {
+  e.preventDefault();
+  const n = $("nameIn").value.trim(), pw = $("pwIn").value;
+  if (!n || !pw) { $("nameErr").textContent = "Type your username and password."; return; }
+  if (/[|\n]/.test(n)) { $("nameErr").textContent = "Names can't contain | ."; return; }
+  if (registering && pw.length < 4) { $("nameErr").textContent = "Password needs at least 4 characters."; return; }
+  $("nameErr").textContent = ""; $("nameGo").disabled = true;
+  start(n, { password: pw, register: registering });
+  // the login screen closes when the server answers "welcome" (onWelcome)
+};
+$("send").onclick = sendMessage;
+$("text").oninput = onType;
+$("text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !isTouch) { e.preventDefault(); sendMessage(); } };
+$("back").onclick = closeChat;
+$("search").oninput = renderList;
+$("jump").onclick = () => { const l = chats.get(current).log; l.scrollTop = l.scrollHeight; };
+document.querySelectorAll(".chip").forEach((c) => c.onclick = () => {
+  filter = c.dataset.f; document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === c)); renderList();
+});
+
+applyTheme(store.get("chat_theme", matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+// Logged in before on this phone? Log in again with the saved token (no password needed).
+let savedName = null, savedToken = null;
+try { savedName = localStorage.getItem("chat_user"); savedToken = savedName && localStorage.getItem("chat_token_" + savedName); } catch {}
+if (savedName && savedToken) { $("login").hidden = true; start(savedName, { token: savedToken }); }
+else { if (savedName) $("nameIn").value = savedName; $("nameIn").focus(); }
 </script>
 </body>
 </html>

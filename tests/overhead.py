@@ -18,11 +18,18 @@ def stats():
 async def run_ws():
     ws = await connect(f"ws://{HOST}:8765")
     await ws.send(json.dumps({"type": "hello", "name": "ovhws", "last_id": NO_HISTORY}))
-    await asyncio.sleep(0.3)
+    # After hello the server sends users, groups and presence. Read them all first,
+    # otherwise they would be taken for the echoes of the first messages below.
+    while True:
+        try:
+            await asyncio.wait_for(ws.recv(), 0.5)
+        except asyncio.TimeoutError:
+            break
     before = stats()
     for _ in range(N):
         await ws.send(json.dumps({"type": "msg", "text": TEXT}))
-        await ws.recv()
+        while json.loads(await ws.recv()).get("type") != "msg":
+            pass
     after = stats()
     await ws.close()
     return before, after
@@ -31,12 +38,18 @@ async def run_tcp():
     reader, writer = await asyncio.open_connection(HOST, 9000)
     writer.write(f"HELLO|ovhtc|{NO_HISTORY}\n".encode())
     await writer.drain()
-    await asyncio.sleep(0.3)
+    # Same as above: read USERS, GROUPS and ONLINE before measuring.
+    while True:
+        try:
+            await asyncio.wait_for(reader.readline(), 0.5)
+        except asyncio.TimeoutError:
+            break
     before = stats()
     for _ in range(N):
         writer.write(f"MSG|{TEXT}\n".encode())
         await writer.drain()
-        await reader.readline()
+        while not (await reader.readline()).startswith(b"MSG|"):
+            pass
     after = stats()
     writer.close()
     return before, after

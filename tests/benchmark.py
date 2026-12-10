@@ -13,10 +13,11 @@ How it measures latency:
   the result is a true one-way latency (sender -> server -> receiver).
 
 Usage (server must already be running):
-  python tests/benchmark.py latency --host localhost --proto ws  --n 100
-  python tests/benchmark.py compare --host localhost --n 100
-  python tests/benchmark.py scale   --host localhost --proto ws  --clients 1 5 10 25 50 --msgs 30
-  python tests/benchmark.py catchup --host localhost --proto ws  --history 500
+  python tests/benchmark.py --host localhost latency --proto ws  --n 100
+  python tests/benchmark.py --host localhost compare --n 100
+  python tests/benchmark.py --host localhost scale   --proto ws  --clients 1 5 10 25 50 --msgs 30
+  python tests/benchmark.py --host localhost catchup --proto ws  --history 500
+(--host goes BEFORE the test name, or argparse stops with an error.)
 
 Results are printed and saved as CSV files in tests/results/.
 """
@@ -61,6 +62,7 @@ class Client:
             self.writer.write(f"HELLO|{self.name}|{self.last_id}\n".encode())
             await self.writer.drain()
             self.task = asyncio.create_task(self._tcp_reader())
+            self.pinger = asyncio.create_task(self._tcp_ping())
 
     async def _ws_reader(self):
         try:
@@ -71,13 +73,19 @@ class Client:
         except Exception:
             pass
 
+    async def _tcp_ping(self):
+        # The server closes a TCP client that is silent for 10 s, so say "still here" every 3 s.
+        while True:
+            await asyncio.sleep(3)
+            self.writer.write(b"PING\n")
+
     async def _tcp_reader(self):
         try:
             while line := await self.reader.readline():
-                # server line format: MSG|id|sender|text
-                parts = line.decode().rstrip("\n").split("|", 3)
-                if parts[0] == "MSG" and len(parts) == 4:
-                    self.on_msg(parts[2], parts[3], int(parts[1]))
+                # server line format: MSG|id|sender|to|group|client_id|text
+                parts = line.decode().rstrip("\n").split("|")
+                if parts[0] == "MSG" and len(parts) == 7:
+                    self.on_msg(parts[2], parts[6], int(parts[1]))
         except Exception:
             pass
 
@@ -90,6 +98,8 @@ class Client:
 
     async def close(self):
         self.task.cancel()
+        if self.proto == "tcp":
+            self.pinger.cancel()
         try:
             if self.proto == "ws":
                 await self.ws.close()

@@ -1,6 +1,7 @@
 """Terminal client for protocol 2, the custom TCP text protocol (member 3).
 
-Usage:  python tcp_client.py <server-ip> <your-name>
+Usage:  python tcp_client.py <server-ip> <your-name>              log in (asks for your password)
+        python tcp_client.py <server-ip> <your-name> --register   create the account first
 Commands you can type:
     /all                      write to the public room (the default)
     /to Sara                  write privately to Sara
@@ -20,8 +21,8 @@ What this client does, and where to find it below:
                      it back. After a reconnect everything still pending is sent again; the server
                      ignores a client_id it already saved, so nothing is stored twice.
 """
-import asyncio, random, string, sys
-from tcp_codec import encode_line, decode_line   # shared escaping, same code as the server uses
+import asyncio, getpass, os, random, string, sys
+from server.tcp_codec import encode_line, decode_line   # shared escaping, same code the server uses
 
 PORT = 9000            # the server's TCP port (see TCP_PORT in server.py)
 PING_EVERY = 3         # seconds between two PINGs
@@ -35,6 +36,8 @@ pending = {}           # (6) client_id -> encoded line, until the server echoes 
 target = ("MSG", "")   # where typed text goes: ("MSG", "") public, ("MSG", name) private, ("GMSG", id) group
 group_names = {}       # group id -> group name, filled from the server's GROUPS line
 writer = None          # the current connection's writer, or None while disconnected
+password = ""          # asked once at start, sent in every HELLO (also after reconnects)
+first_cmd = "HELLO"    # "REGISTER" for the very first connect with --register, then "HELLO"
 
 
 def new_client_id():
@@ -63,7 +66,7 @@ async def pinger(w):
 
 async def session(host, name):
     """One connection, from connect to disconnect. main() calls it again after every drop."""
-    global writer, last_id
+    global writer, last_id, first_cmd
 
     # Open the TCP connection (this is where the three-way handshake happens).
     # It raises OSError if the server is unreachable; main() catches that and retries.
@@ -71,8 +74,10 @@ async def session(host, name):
     writer = w
     print(f"Connected to {host}:{PORT}")
 
-    # (2) Join, telling the server the last id we saw. 0 on the first connect = "send me everything".
-    w.write(encode_line(["HELLO", name, last_id]))
+    # (2) Join (log in, or register the first time), telling the server the last id we saw.
+    #     0 on the first connect = "send me everything".
+    w.write(encode_line([first_cmd, name, last_id, password]))
+    joined = False
 
     # (6) Send again everything the server has not confirmed yet.
     for line in pending.values():
@@ -101,6 +106,7 @@ async def session(host, name):
                 show(parts)
 
             elif parts[0] == "USERS":
+                joined, first_cmd = True, "HELLO"       # login accepted: reconnects just log in
                 print("Users:", ", ".join(parts[1:]))
 
             elif parts[0] == "GROUPS":
@@ -111,10 +117,19 @@ async def session(host, name):
                 listing = ", ".join(f"{gid} ({gname})" for gid, gname in group_names.items())
                 print("Groups:", listing or "none")
 
+            elif parts[0] == "ONLINE":
+                print("Online now:", ", ".join(parts[1:]) or "nobody")
+
+            elif parts[0] == "ERR" and not joined:
+                # refused before joining: wrong password, name taken, ... retrying won't help
+                print("Login failed:", parts[1] if len(parts) > 1 else "")
+                os._exit(1)      # exit now (a plain exit would wait for the keyboard thread)
+
             elif parts[0] == "ERR":
                 print("Server error:", parts[1] if len(parts) > 1 else "")
-                if len(parts) > 2:
-                    pending.pop(parts[2], None)   # rejected for good: stop resending it
+                if len(parts) > 2 and parts[2]:
+                    # (6) rejected for good (e.g. "not a member"): stop resending it
+                    pending.pop(parts[2], None)
 
             # PONG needs no code: receiving any line already restarted the timeout above.
 
@@ -188,10 +203,14 @@ async def main(host, name):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("Usage: python tcp_client.py <server-ip> <your-name>")
+    args = [a for a in sys.argv[1:] if a != "--register"]
+    if len(args) != 2:
+        print("Usage: python tcp_client.py <server-ip> <your-name> [--register]")
         sys.exit(1)
+    if "--register" in sys.argv:
+        first_cmd = "REGISTER"
+    password = getpass.getpass("Password: ")
     try:
-        asyncio.run(main(sys.argv[1], sys.argv[2]))
+        asyncio.run(main(args[0], args[1]))
     except KeyboardInterrupt:          # Ctrl+C: quit without a long error message
         print("Bye")

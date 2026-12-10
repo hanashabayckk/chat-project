@@ -4,7 +4,7 @@ How the laptop (server) and the phones (clients) connect, and what packet captur
 
 ## 1. Network layout
 
-- **Server:** one Windows laptop running `python server.py`
+- **Server:** one Windows laptop running `python server/server.py`
 - **Clients:** team members' phones using a mobile browser (web client), plus `tcp_client.py` for the raw TCP protocol
 - **Network:** one home Wi-Fi network, `192.168.1.0/24` (subnet mask `255.255.255.0`), router/gateway `192.168.1.1`
 - **Addresses used in testing:** laptop `192.168.1.8`, phone `192.168.1.4` (assigned by the router, so they can change)
@@ -19,7 +19,7 @@ How the laptop (server) and the phones (clients) connect, and what packet captur
 
 ## 3. Connecting a phone, step by step
 
-1. Start the server on the laptop: `python server.py`. It prints the three ports above.
+1. Start the server on the laptop: `python server/server.py`. It prints the three ports above.
 2. Find the laptop's IP: run `ipconfig` and read the **IPv4 Address** under *Wireless LAN adapter Wi-Fi*.
 3. Connect the phone to the **same Wi-Fi network** and turn mobile data off.
 4. Open `http://<laptop-ip>:8000` in the phone browser (use `http`, not `https`) and enter a name.
@@ -27,7 +27,7 @@ How the laptop (server) and the phones (clients) connect, and what packet captur
 
 ## 4. Troubleshooting notes
 
-- **`ERR_CONNECTION_REFUSED`:** nothing is listening on the port. The server was not running (window closed or stopped with Ctrl+C). Restart it with `python server.py`.
+- **`ERR_CONNECTION_REFUSED`:** nothing is listening on the port. The server was not running (window closed or stopped with Ctrl+C). Restart it with `python server/server.py`.
 - **Page times out on the phone:** the Windows firewall may block incoming connections. Allow the ports from an administrator Command Prompt:
   ```
   netsh advfirewall firewall add rule name="Chat ports" dir=in action=allow protocol=TCP localport=8000,8765,9000
@@ -61,8 +61,19 @@ The `last_id` field is how the client asks for missed messages. `0` means "send 
 ### 5.5 Keep-alive and closing
 The server sends a WebSocket `Ping` roughly every 20 seconds and the phone answers with `Pong`. When the page is closed the phone sends a TCP `RST`. See `02_pingpong_and_close.png`.
 
+### 5.6 Raw TCP protocol (port 9000)
+Captured on the loopback adapter (filter `tcp.port == 9000`) while `tcp_client.py` ran on the server laptop.
+
+- **Handshake:** packets 125 to 127 are `SYN`, `SYN, ACK`, `ACK`. See `04_tcp_handshake.png`.
+- **Join and catch-up:** the client sends `HELLO|jana|0` and the server replays the stored messages, followed by the user and group lists. See `05_tcp_hello_replay.png`.
+- **A message:** the client sends `MSG|adb5uby19x||hello tcp`; the server answers `MSG|1702|jana|||adb5uby19x|hello tcp`. The returned `client_id` confirms it was stored. See `03_tcp_protocol_stream.png`.
+- **Keep-alive:** `PING` and `PONG` about every 3 seconds.
+- **Close:** each side sends `FIN, ACK` and the other acknowledges it (packets 301 to 304).
+
+As with WebSocket, the text is readable in the capture because nothing is encrypted.
+
 ## 6. Performance tests
 
-Latency, WebSocket vs TCP comparison and scalability tests are in `tests/benchmark.py`, with results in `tests/results/`. They were run on the laptop itself (`localhost`), so they measure server processing, not Wi-Fi.
+Latency, WebSocket vs TCP comparison and scalability tests are in `tests/benchmark.py`, with results in `tests/results/`. They were run on the laptop itself (`127.0.0.1`), so they measure server processing, not Wi-Fi.
 
 Note: the capture file `websocket_phone.pcapng` is not committed because it contains unrelated traffic from the laptop. It can be shown during the assessment.

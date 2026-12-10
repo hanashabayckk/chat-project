@@ -5,17 +5,20 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 ## Features
 
 - **Two application-layer protocols** on one server: WebSocket + JSON (used by the mobile web page) and a custom raw TCP text protocol (used by `tcp_client.py`).
-- **Group chat:** all clients share one room; web and TCP users see each other's messages.
-- **Persistent history:** every message is stored in SQLite with a unique increasing ID. A reconnecting client sends its `last_id` and receives only the messages it missed.
-- **No loss, no duplicates:** TCP delivery plus stored IDs; duplicates are filtered on the client and on the server.
-- **Robust to closed sockets:** one client disconnecting never affects the others.
-- **Live metrics** at `/stats` (connections, messages, bytes, messages per second, uptime).
+- **Additional feature 1, registration and persistent storage:** create an account with a password, log in from any phone and get the full history. Passwords are stored only as salted PBKDF2-SHA256 hashes; a wrong password is rejected. Accounts, messages and groups are kept in SQLite (`chat.db`), so a server restart loses nothing.
+- **Additional feature 2, group chat:** named groups (plus one-to-one chats and a public room); web and TCP users can talk to each other. Each group message is stored once and delivered only to the group's members.
+- **Catch-up:** every message is stored with a unique increasing ID. A reconnecting client sends its `last_id` and receives only the messages it missed.
+- **No loss, no duplicates:** unsent messages are resent after reconnecting; stored IDs and a per-message `client_id` filter duplicates.
+- **Online status:** the server tells every client who is online on each join and leave (web: green dots and an "Online now" row; TCP: `ONLINE|...`).
+- **Rejected messages are reported:** a message that is too long, or sent to a group the sender isn't in, gets an error naming its `client_id`. The client stops resending it and shows "Not sent" with Retry / Delete.
+- **Robust to closed sockets:** one client disconnecting never affects the others. A phone that vanishes (airplane mode) is dropped within about 10 s: TCP clients by a 10 s idle timeout, browsers by WebSocket pings every 4 s. The web page also sends its own heartbeat and reconnects by itself when its link goes silent.
+- **Live metrics** at `/stats.html` (connections per protocol, messages, messages per second with a 60-second chart, bytes, uptime). Raw JSON at `/stats`.
 
 ## Ports
 
 | Port | Protocol | Purpose |
 |------|----------|---------|
-| 8000 | HTTP | Mobile web page and `/stats` |
+| 8000 | HTTP | Mobile web page, `/stats.html` (live page) and `/stats` (JSON) |
 | 8765 | WebSocket (JSON) | Protocol 1, used by the web page |
 | 9000 | Raw TCP (text lines) | Protocol 2, used by `tcp_client.py` |
 
@@ -25,17 +28,18 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
    ```
    pip install -r requirements.txt
    ```
-2. Start the server on the laptop (keep this window open):
+2. Start the server on the laptop from the repository folder (keep this window open):
    ```
-   python server.py
+   python server/server.py
    ```
 3. Find the laptop's IP address (`ipconfig` on Windows, the **IPv4 Address** of the Wi-Fi adapter).
-4. On each phone, connect to the **same Wi-Fi**, open `http://<laptop-ip>:8000`, enter a name and chat.
-5. Optional, chat from a terminal over raw TCP:
+4. On each phone, connect to the **same Wi-Fi**, open `http://<laptop-ip>:8000`, tap **Create account** the first time (then **Log in**), and chat. The phone remembers the login, so reloading the page doesn't ask again.
+5. Optional, chat from a terminal over raw TCP (it asks for the password):
    ```
-   python tcp_client.py <laptop-ip> <your-name>
+   python tcp_client.py <laptop-ip> <your-name> --register     (first time)
+   python tcp_client.py <laptop-ip> <your-name>                (after that)
    ```
-6. Monitoring: open `http://<laptop-ip>:8000/stats`.
+6. Monitoring: open `http://<laptop-ip>:8000/stats.html` (it updates every second).
 
 If a phone cannot connect, see [docs/network-setup.md](docs/network-setup.md) (firewall rule, hotspot fallback, troubleshooting).
 
@@ -43,14 +47,15 @@ If a phone cannot connect, see [docs/network-setup.md](docs/network-setup.md) (f
 
 **Protocol 1: WebSocket + JSON (port 8765)**
 
-- Client to server: `{"type":"hello","name":"Ali","last_id":0}` to join, then `{"type":"msg","text":"hi"}`.
-- Server to client: `{"type":"msg","id":7,"sender":"Ali","text":"hi","ts":1700000000.0}`.
+- Client to server: `{"type":"register","name":"Ali","password":"...","last_id":0}` or `{"type":"hello","name":"Ali","password":"...","last_id":0}` (or `"token"` instead of the password) to join, `{"type":"ping"}` as a heartbeat, then `{"type":"msg","text":"hi","client_id":"..."}`, with optional `to` (private) or `group` (group ID). Groups are made with `{"type":"create_group","name":"Team","members":["Sara"]}`.
+- Server to client: `welcome` (`name`, `token`), `pong`, `msg` (`id`, `sender`, `to`, `group`, `client_id`, `text`, `ts`), `users` (everyone who ever joined), `groups`, `presence` (who is online now) and `error` (`reason`, `client_id`).
+- Messages over 500 characters are rejected on both protocols.
 
 **Protocol 2: custom TCP text lines (port 9000)**
 
-- Every message is one line ending in `\n`, fields separated by `|`.
-- Client to server: `HELLO|name|last_id` and `MSG|text`.
-- Server to client: `MSG|id|sender|text` and `ERR|reason`.
+- Every message is one line ending in `\n`, fields separated by `|` (special characters are escaped by `server/tcp_codec.py`).
+- Client to server: `REGISTER|name|last_id|password`, `HELLO|name|last_id|password`, `MSG|text`, `MSG|client_id|to|text`, `GMSG|client_id|group_id|text`, `GROUP|name|member|...`, `PING`.
+- Server to client: `MSG|id|sender|to|group|client_id|text`, `USERS|...`, `GROUPS|id|name|...`, `ONLINE|...`, `ERR|reason|client_id`, `PONG`.
 - Details: [docs/tcp-protocol.md](docs/tcp-protocol.md).
 
 ## Running the performance tests
@@ -62,6 +67,11 @@ python tests/benchmark.py latency --proto ws --n 100
 python tests/benchmark.py compare --n 100
 python tests/benchmark.py scale --proto ws --clients 1 5 10 25 50 --msgs 30
 python tests/benchmark.py --host 127.0.0.1 catchup --proto ws --history 500
+```
+
+`--host` must come before the test name (`latency`, `compare`, ...).
+
+```
 python tests/overhead.py
 ```
 
@@ -76,10 +86,18 @@ python tests/overhead.py
 ## Repository structure
 
 ```
-server.py            server: HTTP + WebSocket + TCP handlers, SQLite storage, broadcast
-metrics.py           counters and the data behind /stats
-tcp_client.py        terminal client for the raw TCP protocol
+server/              the server (run: python server/server.py)
+  server.py          starts the three listeners; protocol 2 (raw TCP) handler; /stats
+  ws_protocol.py     protocol 1 (WebSocket + JSON) handler
+  tcp_codec.py       escaping for protocol 2 (shared with tcp_client.py)
+  hub.py             connected clients, message routing (public, private, group), online list
+  storage.py         SQLite: accounts (hashed passwords), messages, groups
+  metrics.py         counters and the data behind /stats
+  config.py          ports, limits, timeouts, file paths
+tcp_client.py        terminal client for protocol 2 (raw TCP)
 client/index.html    mobile web client (served on port 8000)
+client/stats.html    live metrics page (cards + 60 s chart), reads /stats every second
+client/rtt.html      round-trip latency test for phones
 requirements.txt     Python dependency (websockets)
 tests/               benchmark.py, overhead.py and results/ (CSV output)
 docs/                design-report.pdf, network-setup.md, tcp-protocol.md, captures/

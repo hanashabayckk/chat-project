@@ -1,24 +1,25 @@
 """Real-time chat server (CSEN 503).
-Three listeners sharing one set of users, chats and SQLite history:
-  - WebSocket + JSON   (port 8765)  -> protocol 1, used by the phone web page
-  - Raw TCP + text     (port 9000)  -> protocol 2, custom "MSG|..." lines
-  - HTTP               (port 8000)  -> serves the web page and /stats metrics
+Three listeners; public room, private chats and groups; SQLite history:
+  - WebSocket + JSON   (port 8765)  -> protocol 1, used by the phone web page (ws_protocol.py)
+  - Raw TCP + text     (port 9000)  -> protocol 2, custom "MSG|..." lines (below)
+  - HTTP               (port 8000)  -> serves the web page, /stats (JSON) and /stats.html (live page)
 """
 import asyncio, json, threading, functools
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from websockets.asyncio.server import serve
 import metrics
 from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see tcp_codec.py
-from storage import history_for, members_of, register_user, create_group
-from hub import clients, handle_message, push_users, push_groups
-from config import HOST, HTTP_PORT, WS_PORT, TCP_PORT, MAX_NAME, MAX_TEXT, TCP_IDLE_TIMEOUT
+from storage import history_for, login, create_group
+from hub import clients, handle_message, push_users, push_groups, push_presence, leave
+from config import (HOST, HTTP_PORT, WS_PORT, TCP_PORT, MAX_NAME, MAX_TEXT, MIN_PASSWORD, TCP_IDLE_TIMEOUT,
+                    WS_PING_INTERVAL, WS_PING_TIMEOUT, CLIENT_DIR)
 from ws_protocol import ws_handler
 
 
 class TCPClient:
-    """One connected TCP client. broadcast(), push_users() and push_groups() call the
-    same three methods on every client (send_msg, send_users, send_groups), so a TCP
-    client and a WebSocket client look the same to the rest of the server."""
+    """One connected TCP client. hub.py calls the same four methods on every client
+    (send_msg, send_users, send_groups, send_presence), so a TCP client and a
+    WebSocket client look the same to the rest of the server."""
  
     def __init__(self, writer):
         self.w = writer
@@ -38,11 +39,6 @@ class TCPClient:
         await self.write_line(["MSG", msg["id"], msg["sender"], msg.get("to") or "",
                                group, msg.get("client_id") or "", msg["text"]])
  
-    async def send(self, mid, sender, text, ts):
-        # Old signature (public message), kept so any older caller still works.
-        await self.send_msg(dict(id=mid, sender=sender, to="", group=None,
-                                 client_id=None, text=text, ts=ts))
- 
     async def send_users(self, names):
         # USERS|Ali|Sara|Khaled  (everyone who ever joined)
         await self.write_line(["USERS", *names])
@@ -53,10 +49,17 @@ class TCPClient:
         for g in groups:
             flat += [g["id"], g["name"]]
         await self.write_line(["GROUPS", *flat])
+
+    async def send_presence(self, names):
+        # ONLINE|Ali|Sara  (who is connected right now, sent on every join and leave)
+        await self.write_line(["ONLINE", *names])
  
 # ---------- protocol 2: custom TCP text lines ----------
 # Format (every field escaped with tcp_codec, every message one line ending in \n):
-#   client -> server:  HELLO|name|last_id                  join, get every allowed message after last_id
+#   client -> server:  HELLO|name|last_id|password         log in, get every allowed message after last_id
+#                      REGISTER|name|last_id|password      create an account, then the same as HELLO
+#                      (HELLO|name|last_id without a password works only for accounts that have none,
+#                       e.g. the test scripts' users)
 #                      MSG|text                            message to the public room
 #                      MSG|client_id|to|text               private message to one user
 #                      GMSG|client_id|group_id|text        message to a group
@@ -65,7 +68,8 @@ class TCPClient:
 #   server -> client:  MSG|id|sender|to|group|client_id|text   a chat message
 #                      USERS|name|name|...                 everyone who ever joined
 #                      GROUPS|id|name|id|name|...          the groups you are in
-#                      ERR|reason                          your line was rejected
+#                      ONLINE|name|name|...                who is connected right now
+#                      ERR|reason|client_id                your line was rejected (client_id: which message)
 #                      PONG                                answer to PING
 # This function runs once for each TCP client that connects.
 # reader is how the server receives bytes from that client, writer is how it sends bytes back.
@@ -100,20 +104,25 @@ async def tcp_handler(reader, writer):
                 # Answer so the client knows the link still works.
                 await client.write_line(["PONG"])
  
-            elif cmd == "HELLO" and len(parts) == 3:
-                name = parts[1].strip()
-                if not name or len(name) > MAX_NAME:
+            elif cmd in ("HELLO", "REGISTER") and len(parts) in (3, 4) and not name:
+                wanted = parts[1].strip()
+                password = parts[3] if len(parts) == 4 else None
+                if not wanted or len(wanted) > MAX_NAME:
+                    reason = "invalid name"
+                elif cmd == "REGISTER" and (password is None or len(password) < MIN_PASSWORD):
+                    reason = f"password needs at least {MIN_PASSWORD} characters"
+                else:
+                    # login() checks the PBKDF2 hash (or creates the account for REGISTER)
+                    reason = login(wanted, password, create=(cmd == "REGISTER"))
+                if reason:
                     # error for this client only, then close this client only
-                    await client.write_line(["ERR", "invalid name"])
+                    await client.write_line(["ERR", reason])
                     break
-                client.name = name        # broadcast() checks this for private and group messages
+                name = client.name = wanted   # broadcast() checks this for private and group messages
  
                 # Add the client to the broadcast list BEFORE replaying history, so a message
                 # sent by someone else during the replay is not missed. tcp_client.py skips repeated ids.
                 clients.add(client)
- 
-                # Remember this user, so web users can pick them in their chat list.
-                register_user(name)
  
                 # Catch-up: only the messages this user may see (public, their private ones,
                 # their groups). The old history_after() sent everyone's private messages too.
@@ -124,6 +133,7 @@ async def tcp_handler(reader, writer):
                 # Send the user and group lists to everyone, this client included.
                 await push_users()
                 await push_groups()
+                await push_presence()
  
             elif cmd in ("MSG", "GMSG") and name:
                 if cmd == "MSG" and len(parts) == 2:
@@ -140,18 +150,23 @@ async def tcp_handler(reader, writer):
                     continue
  
                 if len(text) > MAX_TEXT:
-                    await client.write_line(["ERR", "message too long", cid or ""])
-                elif group is not None and name not in members_of(group):
-                    await client.write_line(["ERR", "not a member", cid or ""])
+                    reason = "message too long"
                 else:
-                    # handle_message saves it, skips duplicates (same client_id) and
-                    # sends it only to the people who should get it.
-                    await handle_message(name, text, cid, to, group)
+                    # handle_message saves it, skips duplicates (same client_id) and sends it
+                    # only to the people who should get it. It returns a reason if it refused,
+                    # e.g. "not a member" for a group the sender isn't in.
+                    reason = await handle_message(name, text, cid, to, group)
+                if reason:
+                    # client_id tells tcp_client.py which pending message to stop resending.
+                    await client.write_line(["ERR", reason, cid or ""])
  
             elif cmd == "GROUP" and name and len(parts) >= 2 and parts[1].strip():
                 # GROUP|name|member|member|...: same rules as create_group from the web page
-                create_group(name, parts[1].strip()[:MAX_NAME], parts[2:])
-                await push_groups()
+                if len(parts[1].strip()) > MAX_NAME:
+                    await client.write_line(["ERR", "invalid group name"])
+                else:
+                    create_group(name, parts[1].strip(), [m for m in parts[2:] if m.strip()])
+                    await push_groups()
  
             else:
                 # Unknown command, wrong number of fields, or a command before HELLO.
@@ -163,13 +178,12 @@ async def tcp_handler(reader, writer):
         print("tcp client error:", e)
     finally:
  
-        # remove from broadcast list, lower the active count
-        clients.discard(client); metrics.stats["active"] -= 1
- 
+        # lower the counters, close the socket, then remove the client from the
+        # broadcast list and tell everyone else it went offline
+        metrics.stats["active"] -= 1
         metrics.stats["tcp_clients"] -= 1
- 
-        # close the socket
         writer.close()
+        await leave(client)
  
  
 # ---------- HTTP: static page + /stats ----------
@@ -185,11 +199,12 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 async def main():
-    http = ThreadingHTTPServer((HOST, HTTP_PORT), functools.partial(Handler, directory="client"))
+    http = ThreadingHTTPServer((HOST, HTTP_PORT), functools.partial(Handler, directory=CLIENT_DIR))
     threading.Thread(target=http.serve_forever, daemon=True).start()
     tcp = await asyncio.start_server(tcp_handler, HOST, TCP_PORT)
-    async with serve(ws_handler, HOST, WS_PORT):
-        print(f"Web page: http://<laptop-ip>:{HTTP_PORT}   stats: /stats")
+    async with serve(ws_handler, HOST, WS_PORT,
+                     ping_interval=WS_PING_INTERVAL, ping_timeout=WS_PING_TIMEOUT):
+        print(f"Web page: http://<laptop-ip>:{HTTP_PORT}   live stats: /stats.html")
         print(f"WebSocket: {WS_PORT}   raw TCP: {TCP_PORT}")
         async with tcp:
             await asyncio.Future()

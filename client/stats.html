@@ -1,69 +1,129 @@
 <!DOCTYPE html>
 <!-- Live server metrics page (member 3).
      Open it at http://<laptop-ip>:8000/stats.html
-     The server's HTTP part already serves every file in the client folder, so no server change is needed.
-     The page asks /stats for the numbers once a second and redraws the table, so the TA sees
-     the values change live (rubric: "they update live without a reload"). -->
+     It asks /stats for the numbers once a second and redraws, so the values change live
+     without a reload. It also keeps the last 60 readings to draw a messages-per-second chart. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Use the phone's real width so the page is readable on a phone too. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Server stats</title>
+<title>Server stats · LAN Chat</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 16px; }
-  table { border-collapse: collapse; }
-  td { padding: 6px 12px; border-bottom: 1px solid #ddd; }
-  /* numbers right-aligned with equal-width digits, so changing values don't jump around */
-  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-  #state { color: #666; font-size: .9rem; }
+  :root { --bg:#101418; --panel:#171c22; --raised:#1f262e; --line:#2a323c; --ink:#eef1f4; --muted:#8c97a4;
+          --accent:#ffb547; --ok:#3ccf8e; --bad:#ff6b6b; --blue:#6aa8ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1080px; margin:0 auto; padding:24px 18px 40px; }
+  header { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:20px; }
+  h1 { margin:0; font-size:28px; letter-spacing:-.02em; flex:1; }
+  #state { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; background:var(--raised);
+           font-size:13px; color:var(--muted); }
+  #state::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--bad); }
+  #state.on::before { background:var(--ok); }
+  a { color:var(--muted); font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px 18px; }
+  .card .k { font-size:13px; color:var(--muted); }
+  .card .v { font-size:34px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .card .s { font-size:13px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .card.big { grid-column:1/-1; }
+  .hero { color:var(--accent); }
+  .split { display:flex; gap:6px; height:8px; border-radius:4px; overflow:hidden; margin-top:12px; background:var(--raised); }
+  .split i { display:block; }
+  .legend { display:flex; gap:14px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .legend b { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  svg { width:100%; height:160px; display:block; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; font-size:14px; }
+  td { padding:7px 0; border-bottom:1px solid var(--line); }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
-<h1>Server stats</h1>
-<!-- Shows when the numbers were last updated, or that the server can't be reached. -->
-<p id="state">Loading...</p>
-<!-- Empty at first. JavaScript fills one row per metric. -->
-<table id="table"></table>
+<main>
+  <header>
+    <h1>Server stats</h1>
+    <span id="state">Loading…</span>
+    <a href="/">← Back to chat</a>
+  </header>
+
+  <section class="grid">
+    <div class="card"><div class="k">Active connections</div><div class="v hero" id="active">–</div>
+      <div class="split" id="split"></div>
+      <div class="legend"><span><b style="background:var(--accent)"></b>WebSocket <span id="ws">0</span></span>
+                          <span><b style="background:var(--blue)"></b>TCP <span id="tcp">0</span></span></div></div>
+    <div class="card"><div class="k">Messages / second</div><div class="v" id="rate">–</div><div class="s">average over the last 10 s</div></div>
+    <div class="card"><div class="k">Messages handled</div><div class="v" id="messages">–</div><div class="s" id="peak">peak –</div></div>
+    <div class="card"><div class="k">Uptime</div><div class="v" id="uptime">–</div><div class="s" id="conns">– connections since start</div></div>
+
+    <div class="card big">
+      <div class="k">Messages per second, last 60 s <span id="cmax"></span></div>
+      <svg id="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Messages per second over the last minute"></svg>
+    </div>
+
+    <div class="card"><div class="k">Bytes in</div><div class="v" id="bin">–</div><div class="s" id="binr">–</div></div>
+    <div class="card"><div class="k">Bytes out</div><div class="v" id="bout">–</div><div class="s" id="boutr">–</div></div>
+    <div class="card big"><div class="k">All values from /stats</div><table id="raw"></table></div>
+  </section>
+</main>
 
 <script>
 // Readable names for the keys that metrics.snapshot() in metrics.py returns.
-// A key that is not listed here (for example one added later) is shown with its raw name.
 const labels = {
-  active: "Active connections",
-  ws_clients: "WebSocket clients",
-  tcp_clients: "TCP clients",
-  total_connections: "Connections since start",
-  messages: "Messages handled",
-  msgs_per_sec_last10s: "Messages per second (last 10 s)",
-  bytes_in: "Bytes in",
-  bytes_out: "Bytes out",
+  active: "Active connections", ws_clients: "WebSocket clients", tcp_clients: "TCP clients",
+  total_connections: "Connections since start", messages: "Messages handled",
+  msgs_per_sec_last10s: "Messages per second (last 10 s)", bytes_in: "Bytes in", bytes_out: "Bytes out",
   uptime_seconds: "Uptime (s)",
 };
+const $ = (id) => document.getElementById(id);
+const samples = [];          // last 60 readings of msgs_per_sec_last10s
+let prev = null, peak = 0;
 
-// Fetch the metrics once and redraw the table.
-async function tick() {
-  try {
-    // cache: "no-store" makes the browser ask the server every time instead of reusing an old answer.
-    const res = await fetch("/stats", { cache: "no-store" });
-    const stats = await res.json();          // the JSON text -> a JavaScript object
-    const table = document.getElementById("table");
-    table.replaceChildren();                 // clear the old rows
-    for (const [key, value] of Object.entries(stats)) {
-      const row = table.insertRow();
-      // textContent (never innerHTML) so nothing from the server can run as code on the page.
-      row.insertCell().textContent = labels[key] || key;
-      row.insertCell().textContent = value;
-    }
-    document.getElementById("state").textContent = "Updated " + new Date().toLocaleTimeString();
-  } catch {
-    // fetch fails while the server is stopped; keep trying, the next tick may work.
-    document.getElementById("state").textContent = "Server unreachable, retrying...";
+function bytes(n) { return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(2) + " MB"; }
+function uptime(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; }
+
+function drawChart() {
+  const svg = $("chart"), W = 600, H = 160, max = Math.max(1, ...samples) * 1.2;
+  const pts = samples.map((v, i) => [W - (samples.length - 1 - i) * (W / 59), H - (v / max) * (H - 18)]);
+  const ns = "http://www.w3.org/2000/svg", el = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const parts = [el("line", { x1: 0, y1: H - 0.5, x2: W, y2: H - 0.5, stroke: "#2a323c" })];
+  if (pts.length > 1) {
+    const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    parts.push(el("path", { d: d + ` L${W} ${H} L${pts[0][0]} ${H} Z`, fill: "rgba(255,181,71,.15)" }));
+    parts.push(el("path", { d, fill: "none", stroke: "#ffb547", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" }));
   }
+  $("cmax").textContent = "· top of chart " + max.toFixed(1) + "/s";
+  svg.replaceChildren(...parts);
 }
 
-tick();                      // draw once right away
-setInterval(tick, 1000);     // then again every 1000 ms
+async function tick() {
+  try {
+    const s = await (await fetch("/stats", { cache: "no-store" })).json();
+    $("active").textContent = s.active; $("ws").textContent = s.ws_clients; $("tcp").textContent = s.tcp_clients;
+    const total = Math.max(1, s.ws_clients + s.tcp_clients);
+    $("split").replaceChildren();
+    for (const [n, c] of [[s.ws_clients, "var(--accent)"], [s.tcp_clients, "var(--blue)"]]) {
+      const i = document.createElement("i"); i.style.cssText = `flex:${n / total};background:${c}`; if (n) $("split").append(i);
+    }
+    $("rate").textContent = s.msgs_per_sec_last10s.toFixed(1);
+    peak = Math.max(peak, s.msgs_per_sec_last10s); $("peak").textContent = `peak ${peak.toFixed(1)}/s since this page opened`;
+    $("messages").textContent = s.messages.toLocaleString();
+    $("uptime").textContent = uptime(s.uptime_seconds);
+    $("conns").textContent = `${s.total_connections} connections since start`;
+    $("bin").textContent = bytes(s.bytes_in); $("bout").textContent = bytes(s.bytes_out);
+    if (prev) { $("binr").textContent = bytes(s.bytes_in - prev.bytes_in) + "/s now"; $("boutr").textContent = bytes(s.bytes_out - prev.bytes_out) + "/s now"; }
+    prev = s;
+    samples.push(s.msgs_per_sec_last10s); if (samples.length > 60) samples.shift(); drawChart();
+
+    $("raw").replaceChildren(...Object.entries(s).map(([k, v]) => {
+      const tr = document.createElement("tr"); tr.insertCell().textContent = labels[k] || k; tr.insertCell().textContent = v; return tr;
+    }));
+    $("state").textContent = "Live · updated " + new Date().toLocaleTimeString(); $("state").className = "on";
+  } catch {
+    $("state").textContent = "Server unreachable, retrying…"; $("state").className = "";
+  }
+}
+tick();
+setInterval(tick, 1000);
 </script>
 </body>
 </html>
