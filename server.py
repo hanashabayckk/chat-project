@@ -83,8 +83,7 @@ async def broadcast(msg):
             clients.discard(c)
 
 async def handle_message(name, text, client_id=None, to=None, group=None):
-    text = text.strip()
-    if not text:
+    if not text.strip():       # reject empty or whitespace-only messages
         return
     if group is not None and name not in members_of(group):
         return              # not a member of this group, so ignore the message
@@ -204,16 +203,20 @@ async def ws_handler(ws):
             metrics.stats["bytes_in"] += len(raw)
             m = json.loads(raw)
             if m["type"] == "hello":
-                name = m["name"]
+                name = str(m.get("name", "")).strip()
+                if not name or len(name) > MAX_NAME:
+                    await ws.send(json.dumps({"type": "error", "reason": "invalid name"}))
+                    name = None
+                    break              # closes only this client
                 client.name = name
-                for row in history_for(name, int(m.get("last_id") or 0)):   # only what this user may see
+                clients.add(client)        # join first, so nothing sent during the replay is lost
+                for row in history_for(name, int(m.get("last_id") or 0)):
                     await client.send_msg(row)
-                clients.add(client)
                 register_user(name)
                 await push_users()
                 await push_groups()
             elif m["type"] == "msg" and name:
-                 await handle_message(name, m["text"], m.get("client_id"), m.get("to"), m.get("group"))
+                await handle_message(name, m["text"], m.get("client_id"), m.get("to"), m.get("group"))
             elif m["type"] == "create_group" and name:
                 gname = str(m.get("name", "")).strip()[:MAX_NAME]
                 if gname:
