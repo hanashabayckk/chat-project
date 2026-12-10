@@ -18,22 +18,43 @@ MAX_TEXT = 500
 TCP_IDLE_TIMEOUT = 10
 # ---------- storage: every message gets a unique increasing id ----------
 db = sqlite3.connect("chat.db", check_same_thread=False)
-db.execute("CREATE TABLE IF NOT EXISTS messages("
-           "id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT, text TEXT, ts REAL)")
+db.executescript("""
+CREATE TABLE IF NOT EXISTS messages(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id TEXT, sender TEXT, recipient TEXT, grp INTEGER, text TEXT, ts REAL,
+    UNIQUE(sender, client_id));
+CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);
+CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER, name TEXT, PRIMARY KEY(group_id, name));
+""")
 
-def save(sender, text):
-    cur = db.execute("INSERT INTO messages(sender,text,ts) VALUES(?,?,?)",
-                     (sender, text, time.time()))
-    db.commit()
-    return cur.lastrowid, time.time()
+def save(sender, text, client_id=None, to=None, group=None):
+    """Store a message. Returns (id, ts), or None if this (sender, client_id) was already stored."""
+    ts = time.time()
+    try:
+        cur = db.execute(
+            "INSERT INTO messages(client_id,sender,recipient,grp,text,ts) VALUES(?,?,?,?,?,?)",
+            (client_id or None, sender, to or "", group, text, ts))
+        db.commit()
+    except sqlite3.IntegrityError:      # same sender + client_id: a duplicate
+        return None
+    return cur.lastrowid, ts
 
 def history_after(last_id):
     return db.execute("SELECT id,sender,text,ts FROM messages WHERE id>? ORDER BY id",
                       (last_id,)).fetchall()
+def history_for(name, last_id):
+    """Messages after last_id that this user is allowed to see."""
+    rows = db.execute(
+        "SELECT id,sender,recipient,grp,client_id,text,ts FROM messages "
+        "WHERE id>? AND ((recipient='' AND grp IS NULL) OR sender=? OR recipient=? "
+        "OR grp IN (SELECT group_id FROM group_members WHERE name=?)) ORDER BY id",
+        (last_id, name, name, name)).fetchall()
+    return [dict(id=r[0], sender=r[1], to=r[2], group=r[3], client_id=r[4], text=r[5], ts=r[6])
+            for r in rows]
 
 # ---------- connected clients: each has an async send(id,sender,text,ts) ----------
 clients = set()
-seen_ids = set()   # (name, client_id) pairs already processed, used to ignore duplicates
 async def broadcast(mid, sender, text, ts):
     for c in list(clients):
         try:
@@ -45,12 +66,10 @@ async def handle_message(name, text, client_id=None):
     text = text.strip()
     if not text:
         return
-    if client_id:
-        key = (name, client_id)
-        if key in seen_ids:
-            return
-        seen_ids.add(key)
-    mid, ts = save(name, text)
+    saved = save(name, text, client_id)
+    if saved is None:          # duplicate (same sender + client_id), already stored, so ignore
+        return
+    mid, ts = saved
     metrics.record_message()
     await broadcast(mid, name, text, ts)
 
