@@ -85,6 +85,8 @@ async def handle_message(name, text, client_id=None, to=None, group=None):
     text = text.strip()
     if not text:
         return
+    if group is not None and name not in members_of(group):
+        return              # not a member of this group, so ignore the message
     saved = save(name, text, client_id, to, group)
     if saved is None:          # duplicate, already stored, so ignore
         return
