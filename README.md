@@ -5,9 +5,9 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 ## Features
 
 - **Two application-layer protocols** on one server: WebSocket + JSON (used by the mobile web page) and a custom raw TCP text protocol (used by `tcp_client.py`).
-- **Group chat:** all clients share one room; web and TCP users see each other's messages.
+- **Group and private chat:** a public room, one-to-one chats and named groups; web and TCP users can talk to each other.
 - **Persistent history:** every message is stored in SQLite with a unique increasing ID. A reconnecting client sends its `last_id` and receives only the messages it missed.
-- **No loss, no duplicates:** TCP delivery plus stored IDs; duplicates are filtered on the client and on the server.
+- **No loss, no duplicates:** unsent messages are resent after reconnecting; stored IDs and a per-message `client_id` filter duplicates.
 - **Robust to closed sockets:** one client disconnecting never affects the others.
 - **Live metrics** at `/stats` (connections, messages, bytes, messages per second, uptime).
 
@@ -43,14 +43,14 @@ If a phone cannot connect, see [docs/network-setup.md](docs/network-setup.md) (f
 
 **Protocol 1: WebSocket + JSON (port 8765)**
 
-- Client to server: `{"type":"hello","name":"Ali","last_id":0}` to join, then `{"type":"msg","text":"hi"}`.
-- Server to client: `{"type":"msg","id":7,"sender":"Ali","text":"hi","ts":1700000000.0}`.
+- Client to server: `{"type":"hello","name":"Ali","last_id":0}` to join, then `{"type":"msg","text":"hi","client_id":"..."}`, with optional `to` (private) or `group` (group ID). Groups are made with `{"type":"create_group","name":"Team","members":["Sara"]}`.
+- Server to client: `msg` (`id`, `sender`, `to`, `group`, `client_id`, `text`, `ts`), `users`, `groups` and `error`.
 
 **Protocol 2: custom TCP text lines (port 9000)**
 
-- Every message is one line ending in `\n`, fields separated by `|`.
-- Client to server: `HELLO|name|last_id` and `MSG|text`.
-- Server to client: `MSG|id|sender|text` and `ERR|reason`.
+- Every message is one line ending in `\n`, fields separated by `|` (special characters are escaped by `tcp_codec.py`).
+- Client to server: `HELLO|name|last_id`, `MSG|text`, `MSG|client_id|to|text`, `GMSG|client_id|group_id|text`, `GROUP|name|member|...`, `PING`.
+- Server to client: `MSG|id|sender|to|group|client_id|text`, `USERS|...`, `GROUPS|id|name|...`, `ERR|reason`, `PONG`.
 - Details: [docs/tcp-protocol.md](docs/tcp-protocol.md).
 
 ## Running the performance tests
@@ -77,9 +77,12 @@ python tests/overhead.py
 
 ```
 server.py            server: HTTP + WebSocket + TCP handlers, SQLite storage, broadcast
+tcp_codec.py         escaping for the TCP protocol (used by server and client)
 metrics.py           counters and the data behind /stats
 tcp_client.py        terminal client for the raw TCP protocol
 client/index.html    mobile web client (served on port 8000)
+client/stats.html    live view of /stats
+client/rtt.html      round-trip latency test for phones
 requirements.txt     Python dependency (websockets)
 tests/               benchmark.py, overhead.py and results/ (CSV output)
 docs/                design-report.pdf, network-setup.md, tcp-protocol.md, captures/
