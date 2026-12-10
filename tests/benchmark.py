@@ -61,6 +61,7 @@ class Client:
             self.writer.write(f"HELLO|{self.name}|{self.last_id}\n".encode())
             await self.writer.drain()
             self.task = asyncio.create_task(self._tcp_reader())
+            self.pinger = asyncio.create_task(self._tcp_ping())
 
     async def _ws_reader(self):
         try:
@@ -71,13 +72,19 @@ class Client:
         except Exception:
             pass
 
+    async def _tcp_ping(self):
+        # The server closes a TCP client that is silent for 10 s, so say "still here" every 3 s.
+        while True:
+            await asyncio.sleep(3)
+            self.writer.write(b"PING\n")
+
     async def _tcp_reader(self):
         try:
             while line := await self.reader.readline():
-                # server line format: MSG|id|sender|text
-                parts = line.decode().rstrip("\n").split("|", 3)
-                if parts[0] == "MSG" and len(parts) == 4:
-                    self.on_msg(parts[2], parts[3], int(parts[1]))
+                # server line format: MSG|id|sender|to|group|client_id|text
+                parts = line.decode().rstrip("\n").split("|")
+                if parts[0] == "MSG" and len(parts) == 7:
+                    self.on_msg(parts[2], parts[6], int(parts[1]))
         except Exception:
             pass
 
@@ -90,6 +97,8 @@ class Client:
 
     async def close(self):
         self.task.cancel()
+        if self.proto == "tcp":
+            self.pinger.cancel()
         try:
             if self.proto == "ws":
                 await self.ws.close()
