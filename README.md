@@ -114,6 +114,6 @@ docs/                design-report.pdf, network-setup.md, tcp-protocol.md, captu
 | Name | GUC ID | Main contribution |
 |------|--------|-------------------|
 | Alia Ahmed Hassan | 64-7151 | Server core: SQLite storage, history replay, broadcast, duplicate protection |
-| Zeina Tamer | 64-3390 | Mobile web client |
+| Zeina Saadallah | 64-3390 | Mobile web client |
 | Hana Shabayek | 64-13684 | Raw TCP protocol, metrics and `/stats`, overhead test |
-| Jana Ahmed Nassar | 64-5984 | Network setup, Wireshark analysis, benchmark tests, documentation |
+| Jana Nassar | 64-5984 | Network setup, Wireshark analysis, benchmark tests, documentation |
