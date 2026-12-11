@@ -57,8 +57,8 @@
 - `/stats.html` fetches `/stats` every second and redraws, so values update without a reload. It also draws the last 60 seconds of messages per second.
 
 ### Performance: message overhead (measured with `tests/overhead.py`)
-- WebSocket + JSON: 38.0 bytes in and 136.7 bytes out per message.
-- Raw TCP: 16.0 bytes in and 28.2 bytes out per message.
+- WebSocket + JSON: 38.0 bytes in and 136.6 bytes out per message.
+- Raw TCP: 16.0 bytes in and 28.0 bytes out per message.
 - Measured after private messages and groups were added, with the fixed `overhead.py` (it now reads the replies to HELLO before measuring). Each message now carries `to`, `group` and `client_id`. In JSON each field repeats its name, so the three fields add about 44 bytes per message even when empty (92.5 before). In the TCP format an empty field costs one `|` separator, so they add 3 bytes (25.0 before).
 - Raw TCP sends about 4.9 times fewer bytes per message than WebSocket + JSON.  
 
