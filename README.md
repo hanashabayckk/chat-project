@@ -11,7 +11,7 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 - **No loss, no duplicates:** unsent messages are resent after reconnecting; stored IDs and a per-message `client_id` filter duplicates.
 - **Online status:** the server tells every client who is online on each join and leave (web: green dots and an "Online now" row; TCP: `ONLINE|...`).
 - **Rejected messages are reported:** a message that is too long, or sent to a group the sender isn't in, gets an error naming its `client_id`. The client stops resending it and shows "Not sent" with Retry / Delete.
-- **Robust to closed sockets:** one client disconnecting never affects the others. A phone that vanishes (airplane mode) is dropped within about 10 s: TCP clients by a 10 s idle timeout, browsers by WebSocket pings every 4 s. The web page also sends its own heartbeat and reconnects by itself when its link goes silent.
+- **Robust to closed sockets:** one client disconnecting never affects the others. A phone that vanishes (airplane mode) is dropped after about 15 to 19 s for browsers (a ping every 4 s, 5 s to answer, then up to 10 s for the closing handshake; about 14 s measured with an iPhone) and after 10 s for TCP clients (idle timeout). The web page also sends its own heartbeat and reconnects by itself when its link goes silent.
 - **Live metrics** at `/stats.html` (connections per protocol, messages, messages per second with a 60-second chart, bytes, uptime). Raw JSON at `/stats`.
 
 ## Ports

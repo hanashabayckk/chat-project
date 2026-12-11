@@ -63,7 +63,7 @@ The `last_id` field is how the client asks for missed messages. `0` means "send 
 ### 5.5 Keep-alive and closing
 In this capture the server sent a WebSocket `Ping` roughly every 20 seconds (the library default at the time) and the phone answered with `Pong`. When the page is closed the phone sends a TCP `RST`. See `02_pingpong_and_close.png`.
 
-The server now pings every 4 seconds and closes a connection that does not answer within 5 seconds (`WS_PING_INTERVAL` and `WS_PING_TIMEOUT` in `server/config.py`). A phone that loses its network without closing the socket (for example airplane mode) therefore disappears from the active-connection count in about 9 seconds.
+The server now pings every 4 seconds and closes a connection that does not answer within 5 seconds (`WS_PING_INTERVAL` and `WS_PING_TIMEOUT` in `server/config.py`). A phone that loses its network without closing the socket (for example airplane mode) therefore stays in the active-connection count for about 15 to 19 seconds: up to 4 seconds until the next ping, 5 seconds to answer it, then up to 10 seconds for the closing handshake that a dead phone cannot complete. Measured with an iPhone in airplane mode: about 14 seconds. A normal close (page closed, Wi-Fi switched off cleanly) is seen immediately.
 
 ### 5.6 Raw TCP protocol (port 9000)
 Captured on the loopback adapter (filter `tcp.port == 9000`) while `tcp_client.py` ran on the server laptop.
