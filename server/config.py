@@ -12,7 +12,7 @@ TCP_IDLE_TIMEOUT = 10
 
 # WebSocket keep-alive: the server pings every WS_PING_INTERVAL s and drops a browser that
 # hasn't answered within WS_PING_TIMEOUT s. A phone in airplane mode never closes its socket,
-# so this is what makes the active-connection count drop (within about 9 s) in that case.
+# so this is what makes the active-connection count drop (after about 14 to 19 s) in that case.
 WS_PING_INTERVAL = 4
 WS_PING_TIMEOUT = 5
 
