@@ -56,10 +56,14 @@ The first frame from the phone (packet 7361) decodes to:
 ```
 Anyone capturing traffic on the same Wi-Fi can read the name and the message text. No encryption is used on this connection. See `message_plaintext.png`.
 
+Since this capture, accounts with passwords were added: the join message now also carries the password (`"password"` in the JSON), and it is sent in plain text in the same way. The server stores only a salted hash, but the connection itself is not encrypted.
+
 The `last_id` field is how the client asks for missed messages. `0` means "send me everything"; the server answers with the stored history right after the hello (the large packets after packet 7362), so a reconnecting client only needs to send the last message ID it saw.
 
 ### 5.5 Keep-alive and closing
-The server sends a WebSocket `Ping` roughly every 20 seconds and the phone answers with `Pong`. When the page is closed the phone sends a TCP `RST`. See `02_pingpong_and_close.png`.
+In this capture the server sent a WebSocket `Ping` roughly every 20 seconds (the library default at the time) and the phone answered with `Pong`. When the page is closed the phone sends a TCP `RST`. See `02_pingpong_and_close.png`.
+
+The server now pings every 4 seconds and closes a connection that does not answer within 5 seconds (`WS_PING_INTERVAL` and `WS_PING_TIMEOUT` in `server/config.py`). A phone that loses its network without closing the socket (for example airplane mode) therefore disappears from the active-connection count in about 9 seconds.
 
 ### 5.6 Raw TCP protocol (port 9000)
 Captured on the loopback adapter (filter `tcp.port == 9000`) while `tcp_client.py` ran on the server laptop.
@@ -70,7 +74,7 @@ Captured on the loopback adapter (filter `tcp.port == 9000`) while `tcp_client.p
 - **Keep-alive:** `PING` and `PONG` about every 3 seconds.
 - **Close:** each side sends `FIN, ACK` and the other acknowledges it (packets 301 to 304).
 
-As with WebSocket, the text is readable in the capture because nothing is encrypted.
+As with WebSocket, the text is readable in the capture because nothing is encrypted. `HELLO` now has a fourth field, the password (`HELLO|name|last_id|password`), which is also sent in plain text.
 
 ## 6. Performance tests
 
