@@ -12,7 +12,7 @@ from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see 
 from storage import history_for, login, create_group
 from hub import clients, handle_message, push_users, push_groups, push_presence, leave
 from config import (HOST, HTTP_PORT, WS_PORT, TCP_PORT, MAX_NAME, MAX_TEXT, MIN_PASSWORD, TCP_IDLE_TIMEOUT,
-                    WS_PING_INTERVAL, WS_PING_TIMEOUT, CLIENT_DIR)
+                    WS_PING_INTERVAL, WS_PING_TIMEOUT, WS_CLOSE_TIMEOUT, CLIENT_DIR)
 from ws_protocol import ws_handler
 
 
@@ -203,7 +203,8 @@ async def main():
     threading.Thread(target=http.serve_forever, daemon=True).start()
     tcp = await asyncio.start_server(tcp_handler, HOST, TCP_PORT)
     async with serve(ws_handler, HOST, WS_PORT,
-                     ping_interval=WS_PING_INTERVAL, ping_timeout=WS_PING_TIMEOUT):
+                     ping_interval=WS_PING_INTERVAL, ping_timeout=WS_PING_TIMEOUT,
+                     close_timeout=WS_CLOSE_TIMEOUT):
         print(f"Web page: http://<laptop-ip>:{HTTP_PORT}   live stats: /stats.html")
         print(f"WebSocket: {WS_PORT}   raw TCP: {TCP_PORT}")
         async with tcp:

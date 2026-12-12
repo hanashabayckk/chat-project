@@ -11,10 +11,12 @@ MIN_PASSWORD = 4
 TCP_IDLE_TIMEOUT = 10
 
 # WebSocket keep-alive: the server pings every WS_PING_INTERVAL s and drops a browser that
-# hasn't answered within WS_PING_TIMEOUT s. A phone in airplane mode never closes its socket,
-# so this is what makes the active-connection count drop (after about 14 to 19 s) in that case.
-WS_PING_INTERVAL = 4
-WS_PING_TIMEOUT = 5
+# hasn't answered within WS_PING_TIMEOUT s, then waits at most WS_CLOSE_TIMEOUT s for the closing
+# handshake. A phone in airplane mode never closes its socket, so the active-connection count
+# drops only after all three: at most 3 + 4 + 1 = 8 s (measured 8.0 s with a silent client).
+WS_PING_INTERVAL = 3
+WS_PING_TIMEOUT = 4
+WS_CLOSE_TIMEOUT = 1
 
 # Paths are relative to the repository root, so the server works from any folder.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
