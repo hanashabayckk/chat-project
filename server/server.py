@@ -107,7 +107,7 @@ async def tcp_handler(reader, writer):
             elif cmd in ("HELLO", "REGISTER") and len(parts) in (3, 4) and not name:
                 wanted = parts[1].strip()
                 password = parts[3] if len(parts) == 4 else None
-                if not wanted or len(wanted) > MAX_NAME:
+                if not wanted or len(wanted) > MAX_NAME or "|" in wanted:   # same rule as WebSocket
                     reason = "invalid name"
                 elif cmd == "REGISTER" and (password is None or len(password) < MIN_PASSWORD):
                     reason = f"password needs at least {MIN_PASSWORD} characters"
