@@ -15,7 +15,8 @@ server -> client
     {"type":"msg", "id", "sender", "to", "group", "client_id", "text", "ts"}
     {"type":"users", "names":[...]}          everyone who ever joined
     {"type":"groups", "groups":[...]}        the groups this user is in
-    {"type":"presence", "users":[...]}       who is online right now
+    {"type":"presence", "users":[...], "via":{"Ali":"ws", "Sara":"tcp"}}   who is online right now, and over
+                                             which protocol ("ws", "tcp", or "tcp+ws" for both)
     {"type":"error", "reason", "client_id"}  a line was rejected; client_id says which message
 """
 import json
@@ -26,6 +27,8 @@ from hub import clients, handle_message, push_users, push_groups, push_presence,
 
 
 class WSClient:
+    proto = "ws"                  # other users see this as "via"
+
     def __init__(self, ws):
         self.ws = ws
         self.name = None          # set when the client says hello
@@ -45,8 +48,8 @@ class WSClient:
     async def send_groups(self, groups):
         await self.send_json({"type": "groups", "groups": groups})
 
-    async def send_presence(self, names):
-        await self.send_json({"type": "presence", "users": names})
+    async def send_presence(self, names, via):
+        await self.send_json({"type": "presence", "users": names, "via": via})
 
     async def send_error(self, reason, client_id=None):
         await self.send_json({"type": "error", "reason": reason, "client_id": client_id})

@@ -21,6 +21,8 @@ class TCPClient:
     (send_msg, send_users, send_groups, send_presence), so a TCP client and a
     WebSocket client look the same to the rest of the server."""
  
+    proto = "tcp"                 # other users see this as "via"
+
     def __init__(self, writer):
         self.w = writer
         self.name = None          # set in HELLO; broadcast() uses it to decide who gets a private message
@@ -50,9 +52,14 @@ class TCPClient:
             flat += [g["id"], g["name"]]
         await self.write_line(["GROUPS", *flat])
 
-    async def send_presence(self, names):
+    async def send_presence(self, names, via):
         # ONLINE|Ali|Sara  (who is connected right now, sent on every join and leave)
         await self.write_line(["ONLINE", *names])
+        # VIA|Ali|ws|Sara|tcp  (the same people with their protocol: ws, tcp, or tcp+ws for both)
+        pairs = []
+        for n in names:
+            pairs += [n, via.get(n, "")]
+        await self.write_line(["VIA", *pairs])
  
 # ---------- protocol 2: custom TCP text lines ----------
 # Format (every field escaped with tcp_codec, every message one line ending in \n):
@@ -69,6 +76,7 @@ class TCPClient:
 #                      USERS|name|name|...                 everyone who ever joined
 #                      GROUPS|id|name|id|name|...          the groups you are in
 #                      ONLINE|name|name|...                who is connected right now
+#                      VIA|name|proto|name|proto|...       the same people and their protocol (ws, tcp or tcp+ws)
 #                      ERR|reason|client_id                your line was rejected (client_id: which message)
 #                      PONG                                answer to PING
 # This function runs once for each TCP client that connects.

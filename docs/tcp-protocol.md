@@ -15,6 +15,7 @@
   - `USERS|name|name|...`: everyone who has ever joined, sent after every join.
   - `GROUPS|id|name|id|name|...`: the groups this user is in, sent after every join and every new group.
   - `ONLINE|name|name|...`: who is connected right now (both protocols), sent to everyone on every join and leave.
+  - `VIA|name|proto|name|proto|...`: sent right after every `ONLINE`. It gives the same people with the protocol each one is connected with: `ws` (web page), `tcp`, or `tcp+ws` for a user on both.
   - `ERR|reason|client_id`: the line was rejected (`invalid name`, `message too long`, `not a member`, `invalid group name`, `bad command`). `client_id` is filled in when the rejected line was a message, so the client knows which one to stop resending.
   - `PONG`: answer to `PING`.
 
@@ -48,7 +49,7 @@
 - Treats 10 seconds without any line from the server as a dead link.
 - Drops a pending message when the server rejects it with `ERR|reason|client_id`, so it is not resent forever.
 - Refuses `/group abc`: group ids are numbers.
-- Prints `Online now:` whenever the server sends `ONLINE`.
+- Prints `Online now:` whenever the server sends `VIA` (right after `ONLINE`), with `[WS]` or `[TCP]` after each name, and the same tag after the sender of every message.
 
 ### Server metrics (`metrics.py`, JSON at `/stats`, live page at `/stats.html`)
 - Active and total connections, plus separate WebSocket and TCP client counts.

@@ -35,6 +35,9 @@ seen = set()           # (3) every message id already printed
 pending = {}           # (6) client_id -> encoded line, until the server echoes that client_id
 target = ("MSG", "")   # where typed text goes: ("MSG", "") public, ("MSG", name) private, ("GMSG", id) group
 group_names = {}       # group id -> group name, filled from the server's GROUPS line
+via_map = {}           # user name -> "ws", "tcp" or "tcp+ws", filled from the server's VIA line
+online_now = []        # names from the last ONLINE line
+VIA_LABEL = {"ws": "WS", "tcp": "TCP", "tcp+ws": "TCP+WS"}
 writer = None          # the current connection's writer, or None while disconnected
 password = ""          # asked once at start, sent in every HELLO (also after reconnects)
 first_cmd = "HELLO"    # "REGISTER" for the very first connect with --register, then "HELLO"
@@ -43,6 +46,12 @@ first_cmd = "HELLO"    # "REGISTER" for the very first connect with --register, 
 def new_client_id():
     """10 random letters/digits. Two messages practically never get the same one."""
     return "".join(random.choices(string.ascii_lowercase + string.digits, k=10))
+
+
+def via_tag(name):
+    """Return " [WS]" or " [TCP]" for someone who is online right now, and "" for anyone else."""
+    proto = via_map.get(name)
+    return f" [{VIA_LABEL.get(proto, proto)}]" if proto else ""
 
 
 def show(parts):
@@ -54,7 +63,7 @@ def show(parts):
         where = " -> " + to                                 # private message
     else:
         where = ""                                          # public room
-    print(f"[{mid}] {sender}{where}: {text}")
+    print(f"[{mid}] {sender}{via_tag(sender)}{where}: {text}")
 
 
 async def pinger(w):
@@ -118,7 +127,14 @@ async def session(host, name):
                 print("Groups:", listing or "none")
 
             elif parts[0] == "ONLINE":
-                print("Online now:", ", ".join(parts[1:]) or "nobody")
+                online_now[:] = parts[1:]            # printed when the VIA line that follows arrives
+
+            elif parts[0] == "VIA":
+                # VIA|name|proto|name|proto|...  -> who is on which protocol
+                via_map.clear()
+                for n, proto in zip(parts[1::2], parts[2::2]):
+                    via_map[n] = proto
+                print("Online now:", ", ".join(n + via_tag(n) for n in online_now) or "nobody")
 
             elif parts[0] == "ERR" and not joined:
                 # refused before joining: wrong password, name taken, ... retrying won't help

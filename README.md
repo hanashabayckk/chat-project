@@ -9,7 +9,7 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 - **Additional feature 2, group chat:** named groups (plus one-to-one chats and a public room); web and TCP users can talk to each other. Each group message is stored once and delivered only to the group's members.
 - **Catch-up:** every message is stored with a unique increasing ID. A reconnecting client sends its `last_id` and receives only the messages it missed.
 - **No loss, no duplicates:** unsent messages are resent after reconnecting; stored IDs and a per-message `client_id` filter duplicates.
-- **Online status:** the server tells every client who is online on each join and leave (web: green dots and an "Online now" row; TCP: `ONLINE|...`).
+- **Online status:** the server tells every client who is online on each join and leave (web: green dots and an "Online now" row; TCP: `ONLINE|...`). Each online user also carries the protocol he or she is connected with (`ws`, `tcp`, or `tcp+ws` for both): the web page shows it as a small WebSocket/TCP tag next to the name (chat list, chat header, message bubbles), and `tcp_client.py` prints `[WS]` or `[TCP]` after the name (TCP: `VIA|name|proto|...`).
 - **Rejected messages are reported:** a message that is too long, or sent to a group the sender isn't in, gets an error naming its `client_id`. The client stops resending it and shows "Not sent" with Retry / Delete.
 - **Robust to closed sockets:** one client disconnecting never affects the others. A phone that vanishes (airplane mode) is dropped within 8 s for browsers (a ping every 3 s, 4 s to answer, 1 s to close; about 6 s measured with an iPhone) and within 10 s for TCP clients (idle timeout). The web page also sends its own heartbeat and reconnects by itself when its link goes silent.
 - **Live metrics** at `/stats.html` (connections per protocol, messages, messages per second with a 60-second chart, bytes, uptime). Raw JSON at `/stats`.
@@ -55,7 +55,7 @@ If a phone cannot connect, see [docs/network-setup.md](docs/network-setup.md) (f
 
 - Every message is one line ending in `\n`, fields separated by `|` (special characters are escaped by `server/tcp_codec.py`).
 - Client to server: `REGISTER|name|last_id|password`, `HELLO|name|last_id|password`, `MSG|text`, `MSG|client_id|to|text`, `GMSG|client_id|group_id|text`, `GROUP|name|member|...`, `PING`.
-- Server to client: `MSG|id|sender|to|group|client_id|text`, `USERS|...`, `GROUPS|id|name|...`, `ONLINE|...`, `ERR|reason|client_id`, `PONG`.
+- Server to client: `MSG|id|sender|to|group|client_id|text`, `USERS|...`, `GROUPS|id|name|...`, `ONLINE|...`, `VIA|name|proto|...`, `ERR|reason|client_id`, `PONG`.
 - Details: [docs/tcp-protocol.md](docs/tcp-protocol.md).
 
 ## Running the performance tests
