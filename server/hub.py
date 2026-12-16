@@ -57,6 +57,16 @@ def online_names():
     return sorted({c.name for c in clients if c.name})
 
 
+def online_via():
+    """Which protocol each online user is connected with, e.g. {"Ali": "ws", "Sara": "tcp"}.
+    A user with two devices on different protocols gets both: "tcp+ws"."""
+    seen = {}
+    for c in clients:
+        if c.name:
+            seen.setdefault(c.name, set()).add(c.proto)     # proto is "ws" or "tcp" (set on each client class)
+    return {name: "+".join(sorted(p)) for name, p in seen.items()}
+
+
 async def push_users():
     """Tell every client who has ever joined."""
     names = all_users()
@@ -72,9 +82,9 @@ async def push_groups():
 
 async def push_presence():
     """Tell every client who is online now. Called on every join and every leave."""
-    names = online_names()
+    names, via = online_names(), online_via()
     for c in list(clients):
-        await _safe(c, c.send_presence(names))
+        await _safe(c, c.send_presence(names, via))
 
 
 async def leave(client):

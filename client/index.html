@@ -130,6 +130,8 @@
   .m.mine { align-self:flex-end; align-items:flex-end; }
   .m + .m.mine, .m.mine + .m:not(.mine) { margin-top:8px; }
   .m .who { font-size:12px; font-weight:600; margin:6px 12px 2px; }
+  .via { font-size:11px; font-weight:600; margin-left:6px; padding:1px 7px; border-radius:999px; background:var(--raised);
+         color:var(--muted); white-space:nowrap; }
   .b { padding:8px 13px 6px; border-radius:var(--radius) var(--radius) var(--radius) 6px; background:var(--theirs);
        line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
   :root[data-theme=light] .m:not(.mine) .b { box-shadow:0 1px 0 var(--line); }
@@ -320,7 +322,12 @@ let user, ws, timer, retry = 0, lastId = 0;
 let auth = null;                   // how to log in on the next connect: {password, register} or {token}
 let joined = false, lastHeard = 0; // joined = the server accepted the login; lastHeard = time of the last frame
 let current = null, filter = "all", newBelow = 0;
-let allUsers = [], online = new Set(), connected = false, wantGroup = null;
+let allUsers = [], online = new Set(), via = {}, connected = false, wantGroup = null;
+// via = which protocol each online user is on: "ws", "tcp" or "tcp+ws" (the server sends it with every presence message)
+const VIA_LABEL = { ws: "WebSocket", tcp: "TCP", "tcp+ws": "TCP + WebSocket" };
+const viaOf = (n) => VIA_LABEL[via[n]] || "";                      // "" = offline or unknown
+function viaTag(n) { const t = mk("span", "via", viaOf(n)); t.dataset.vu = n; t.hidden = !t.textContent; return t; }
+function refreshVia() { document.querySelectorAll(".via[data-vu]").forEach((t) => { t.textContent = viaOf(t.dataset.vu); t.hidden = !t.textContent; }); }
 const seen = new Set();             // server ids already shown
 const pending = [];                 // {cid, text, key, target, ts, el, sentAt}
 const rtts = [];                    // round trips in ms
@@ -419,8 +426,11 @@ function updateHeader() {
   $("cTitle").textContent = c.title;
   const sub = $("cSub"); let text, on = false;
   if (!connected) text = "Waiting for connection…";
-  else if (current === "all") { text = `Public room · ${online.size} online`; on = online.size > 1; }
-  else if (current.startsWith("u:")) { on = online.has(c.title); text = on ? "Online" : "Offline"; }
+  else if (current === "all") {
+    const tcpN = [...online].filter((n) => (via[n] || "").includes("tcp")).length;
+    text = `Public room · ${online.size} online` + (tcpN ? ` (${tcpN} on TCP)` : ""); on = online.size > 1;
+  }
+  else if (current.startsWith("u:")) { on = online.has(c.title); text = on ? "Online" + (viaOf(c.title) ? " · " + viaOf(c.title) : "") : "Offline"; }
   else if (c.members) { const n = c.members.filter((x) => online.has(x)).length; text = `${c.members.length} members · ${n} online`; }
   else text = "Group";
   sub.textContent = text; sub.className = on ? "on" : "";
@@ -443,6 +453,7 @@ function renderList() {
     const av = mk("span", "av"); paintAvatar(av, c.key, c.title);
     const body = mk("span", "body"), l1 = mk("span", "l1"), l2 = mk("span", "l2");
     l1.append(mk("span", "t", c.title));
+    if (c.key.startsWith("u:") && viaOf(c.title)) l1.append(viaTag(c.title));
     if (c.last) l1.append(mk("span", "tm", shortTime(c.last.ts)));
     let pv;
     if (c.last) pv = (c.last.sender === user ? "You: " : c.key.startsWith("u:") ? "" : c.last.sender + ": ") + c.last.text.replace(/\s+/g, " ");
@@ -474,7 +485,7 @@ function render(chat, m, state) {
   if (!mine && chat.key !== "all" && !chat.key.startsWith("g:")) {}            // private chat: the header already says who
   else if (!mine && chat.lastSender !== m.sender) {
     const w = mk("div", "who", m.sender); let h = 0; for (const ch of m.sender) h = (h * 31 + ch.codePointAt(0)) % 360;
-    w.style.color = `hsl(${h} 70% ${document.documentElement.dataset.theme === "light" ? 35 : 70}%)`; el.append(w);
+    w.style.color = `hsl(${h} 70% ${document.documentElement.dataset.theme === "light" ? 35 : 70}%)`; w.append(viaTag(m.sender)); el.append(w);
   }
   chat.lastSender = m.sender;
   const b = mk("div", "b"); b.dir = "auto"; linkify(b, m.text);
@@ -576,13 +587,13 @@ function connect(force) {
     if (m.type === "error" && !joined) { loginFailed(m.reason); return; }
     if (m.type === "msg") handleMsg(m);
     else if (m.type === "users") { allUsers = m.names || []; }
-    else if (m.type === "presence") { online = new Set(m.users || []); renderList(); updateHeader(); }
+    else if (m.type === "presence") { online = new Set(m.users || []); via = m.via || {}; renderList(); updateHeader(); refreshVia(); }
     else if (m.type === "groups") handleGroups(m.groups || []);
     else if (m.type === "error") handleError(m);
   };
   sock.onclose = () => {
     if (sock !== ws || !user) return;                        // old socket, or logged out
-    joined = false; setStatus(false); online = new Set(); renderList();
+    joined = false; setStatus(false); online = new Set(); via = {}; renderList(); refreshVia();
     timer = setTimeout(() => connect(), Math.min(500 * 2 ** retry++, 3000));   // 0.5s, 1s, 2s, then 3s at most
   };
   sock.onerror = () => sock.close();
@@ -653,7 +664,7 @@ function onType() {
 function personRow(n, onPick, checkbox) {
   const li = mk("li"), el = mk(checkbox ? "label" : "button"), av = mk("span", "av sm");
   paintAvatar(av, "u:" + n, n);
-  const t = mk("span", "nm", n), s = mk("span", "st", online.has(n) ? "online" : "");
+  const t = mk("span", "nm", n), s = mk("span", "st", online.has(n) ? "online" + (viaOf(n) ? " · " + viaOf(n) : "") : "");
   if (checkbox) { const c = mk("input"); c.type = "checkbox"; c.value = n; c.onchange = onPick; el.append(av, t, s, c); }
   else { el.onclick = () => onPick(n); el.append(av, t, s); }
   li.append(el); return li;
