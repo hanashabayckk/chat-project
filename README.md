@@ -12,6 +12,11 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 - **Online status:** the server tells every client who is online on each join and leave (web: green dots and an "Online now" row; TCP: `ONLINE|...`). Each online user also carries the protocol he or she is connected with (`ws`, `tcp`, or `tcp+ws` for both): the web page shows it as a small WebSocket/TCP tag next to the name (chat list, chat header, message bubbles), and `tcp_client.py` prints `[WS]` or `[TCP]` after the name (TCP: `VIA|name|proto|...`).
 - **Rejected messages are reported:** a message that is too long, or sent to a group the sender isn't in, gets an error naming its `client_id`. The client stops resending it and shows "Not sent" with Retry / Delete.
 - **Robust to closed sockets:** one client disconnecting never affects the others. A phone that vanishes (airplane mode) is dropped within 8 s for browsers (a ping every 3 s, 4 s to answer, 1 s to close; about 6 s measured with an iPhone) and within 10 s for TCP clients (idle timeout). The web page also sends its own heartbeat and reconnects by itself when its link goes silent.
+- **Edit groups after creating them:** tap a group's members icon (or its name) to see who is in it. The group's creator is its admin and can add or remove people; anyone can leave. Removed people lose the chat at once. Groups made before this feature have no admin, so any member can manage them. TCP: `GADD|group_id|name|...` and `GKICK|group_id|name`.
+- **Status (like WhatsApp):** the Status row at the top of the chat list. Post a text on a coloured background, or a photo with an optional caption (the page shrinks photos to 1080 px). Everyone with an account sees it for 24 hours, then it disappears. Unwatched statuses have a coloured ring; tap the right side for the next one, the left for the previous one; you can delete your own.
+- **Pinned chats (at most 2):** the pin button in a chat's header (or right-click / long-press a chat on Android) pins it to the top of the list. A third pin is refused with a message. Pins are stored on the server, so they follow you to any phone.
+- **Themes:** Menu → Theme: Light, Dark, Forest and Sea. The choice is remembered on each phone.
+- **Avatars:** every account picks a face (Girl, Boy, Fish, Cat, Robot, Alien, or the default Stick man). A new account, or an old one that never picked, is asked right after logging in. Change it any time from Menu → My avatar.
 - **Live metrics** at `/stats.html` (connections per protocol, messages, messages per second with a 60-second chart, bytes, uptime). Raw JSON at `/stats`.
 
 ## Ports
@@ -48,13 +53,15 @@ If a phone cannot connect, see [docs/network-setup.md](docs/network-setup.md) (f
 **Protocol 1: WebSocket + JSON (port 8765)**
 
 - Client to server: `{"type":"register","name":"Ali","password":"...","last_id":0}` or `{"type":"hello","name":"Ali","password":"...","last_id":0}` (or `"token"` instead of the password) to join, `{"type":"ping"}` as a heartbeat, then `{"type":"msg","text":"hi","client_id":"..."}`, with optional `to` (private) or `group` (group ID). Groups are made with `{"type":"create_group","name":"Team","members":["Sara"]}`.
-- Server to client: `welcome` (`name`, `token`), `pong`, `msg` (`id`, `sender`, `to`, `group`, `client_id`, `text`, `ts`), `users` (everyone who ever joined), `groups`, `presence` (who is online now) and `error` (`reason`, `client_id`).
+- Group members: `{"type":"add_members","group":3,"members":["Hana"]}` and `{"type":"remove_member","group":3,"member":"Hana"}` (admin only; your own name = leave).
+- Avatars, statuses, pins: `{"type":"set_avatar","avatar":"cat"}`, `{"type":"post_status","text":"...","image":"data:image/jpeg;base64,...","bg":"#6c5ce7"}`, `{"type":"delete_status","id":4}`, `{"type":"pin","chat":"g:3","pinned":true}`.
+- Server to client: `welcome` (`name`, `token`), `pong`, `msg` (`id`, `sender`, `to`, `group`, `client_id`, `text`, `ts`), `users` (everyone who ever joined, plus `avatars`), `groups` (with `admin` and `members`), `presence` (who is online now), `statuses` / `status` / `status_deleted`, `pins` and `error` (`reason`, `client_id`).
 - Messages over 500 characters are rejected on both protocols.
 
 **Protocol 2: custom TCP text lines (port 9000)**
 
 - Every message is one line ending in `\n`, fields separated by `|` (special characters are escaped by `server/tcp_codec.py`).
-- Client to server: `REGISTER|name|last_id|password`, `HELLO|name|last_id|password`, `MSG|text`, `MSG|client_id|to|text`, `GMSG|client_id|group_id|text`, `GROUP|name|member|...`, `PING`.
+- Client to server: `REGISTER|name|last_id|password`, `HELLO|name|last_id|password`, `MSG|text`, `MSG|client_id|to|text`, `GMSG|client_id|group_id|text`, `GROUP|name|member|...`, `GADD|group_id|member|...`, `GKICK|group_id|member`, `PING`.
 - Server to client: `MSG|id|sender|to|group|client_id|text`, `USERS|...`, `GROUPS|id|name|...`, `ONLINE|...`, `VIA|name|proto|...`, `ERR|reason|client_id`, `PONG`.
 - Details: [docs/tcp-protocol.md](docs/tcp-protocol.md).
 

@@ -7,19 +7,39 @@
 <meta name="theme-color" content="#101418">
 <title>LAN Chat</title>
 <style>
-  /* ---------- colours: dark is the default, light only swaps the variables ---------- */
+  /* ---------- themes: each one only swaps these variables ----------
+     data-theme = dark | light | forest | sea (picked in the menu, saved on this phone)
+     data-tone  = dark | light (rules that only depend on "is the background light?")
+     --mine can be a gradient (forest and sea use one, like Instagram's chat themes);
+     --chat-bg is drawn behind the messages. */
   :root {
     --bg:#101418; --panel:#171c22; --raised:#1f262e; --line:#2a323c;
     --ink:#eef1f4; --muted:#8c97a4; --accent:#ffb547; --on-accent:#1a1205;
     --mine:#ffb547; --on-mine:#1a1205; --theirs:#1f262e;
     --ok:#3ccf8e; --bad:#ff6b6b; --shadow:0 10px 30px rgba(0,0,0,.45);
-    --radius:18px;
+    --chat-bg:transparent; --radius:18px;
   }
   :root[data-theme=light] {
     --bg:#f4f2ed; --panel:#ffffff; --raised:#efece5; --line:#e2ddd2;
     --ink:#1a1d23; --muted:#6c7079; --accent:#1a1d23; --on-accent:#ffffff;
     --mine:#1a1d23; --on-mine:#ffffff; --theirs:#ffffff;
     --ok:#1f9d63; --bad:#d64545; --shadow:0 10px 30px rgba(40,30,10,.15);
+  }
+  :root[data-theme=forest] {
+    --bg:#0e1912; --panel:#13221a; --raised:#1b3024; --line:#284330;
+    --ink:#e7f4ea; --muted:#8fb09a; --accent:#7fdc8f; --on-accent:#08230f;
+    --mine:linear-gradient(135deg,#2e9a57,#8bdc72); --on-mine:#06210e; --theirs:#1b3024;
+    --ok:#7fdc8f; --bad:#ff7b72; --shadow:0 10px 30px rgba(0,0,0,.5);
+    --chat-bg:radial-gradient(circle at 15% 10%,rgba(127,220,143,.10),transparent 45%),
+              radial-gradient(circle at 85% 90%,rgba(46,154,87,.14),transparent 50%);
+  }
+  :root[data-theme=sea] {
+    --bg:#06182a; --panel:#0a2236; --raised:#0f2f4a; --line:#1a405f;
+    --ink:#e4f3ff; --muted:#88a9c4; --accent:#45d3e6; --on-accent:#032333;
+    --mine:linear-gradient(135deg,#2a8fe0,#45d3e6); --on-mine:#03203a; --theirs:#0f2f4a;
+    --ok:#4fe3c1; --bad:#ff7b8a; --shadow:0 10px 30px rgba(0,0,0,.5);
+    --chat-bg:radial-gradient(circle at 80% 0%,rgba(69,211,230,.12),transparent 50%),
+              radial-gradient(circle at 10% 100%,rgba(42,143,224,.16),transparent 55%);
   }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
@@ -42,10 +62,12 @@
   /* avatar: a letter on a colour picked from the name, so each person keeps the same colour */
   .av { --h:30; flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; position:relative;
         background:hsl(var(--h) 55% 30%); color:hsl(var(--h) 90% 88%); font-weight:700; text-transform:uppercase; }
-  :root[data-theme=light] .av { background:hsl(var(--h) 60% 88%); color:hsl(var(--h) 55% 28%); }
+  :root[data-tone=light] .av { background:hsl(var(--h) 60% 88%); color:hsl(var(--h) 55% 28%); }
   .av.group { border-radius:14px; }
   .av.room { background:var(--accent); color:var(--on-accent); }
   .av.sm { width:36px; height:36px; font-size:14px; }
+  .av.pic { background:none; }
+  .av.pic img, .who img { width:100%; height:100%; border-radius:50%; display:block; }
   .av.on::after { content:""; position:absolute; right:-1px; bottom:-1px; width:13px; height:13px; border-radius:50%;
                   background:var(--ok); border:3px solid var(--panel); }
 
@@ -102,7 +124,7 @@
   .row .pv { flex:1; min-width:0; font-size:14px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .row.unread .pv { color:var(--ink); }
   .row.unread .tm { color:var(--accent); font-weight:600; }
-  :root[data-theme=light] .row.unread .tm { color:var(--ink); }
+  :root[data-tone=light] .row.unread .tm { color:var(--ink); }
   .badge { min-width:22px; height:22px; padding:0 7px; border-radius:11px; background:var(--accent); color:var(--on-accent);
            font-size:12px; font-weight:700; display:grid; place-items:center; }
   .none { text-align:center; color:var(--muted); padding:30px 20px; }
@@ -123,18 +145,19 @@
   #placeholder { margin:auto; text-align:center; color:var(--muted); padding:24px; }
   #placeholder .logo { justify-content:center; margin-bottom:14px; color:var(--ink); }
 
-  #logs { flex:1; min-height:0; display:flex; position:relative; }
+  #logs { flex:1; min-height:0; display:flex; position:relative; background:var(--chat-bg); }
   .log { flex:1; overflow-y:auto; padding:16px 14px 10px; display:flex; flex-direction:column; gap:3px; }
   .day { align-self:center; margin:12px 0 8px; font-size:12px; color:var(--muted); background:var(--raised); padding:3px 12px; border-radius:999px; }
   .m { display:flex; flex-direction:column; max-width:min(78%,560px); align-self:flex-start; }
   .m.mine { align-self:flex-end; align-items:flex-end; }
   .m + .m.mine, .m.mine + .m:not(.mine) { margin-top:8px; }
-  .m .who { font-size:12px; font-weight:600; margin:6px 12px 2px; }
+  .m .who { font-size:12px; font-weight:600; margin:6px 12px 2px; display:flex; align-items:center; gap:6px; }
+  .who img { width:18px; height:18px; flex:none; }
   .via { font-size:11px; font-weight:600; margin-left:6px; padding:1px 7px; border-radius:999px; background:var(--raised);
          color:var(--muted); white-space:nowrap; }
   .b { padding:8px 13px 6px; border-radius:var(--radius) var(--radius) var(--radius) 6px; background:var(--theirs);
        line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
-  :root[data-theme=light] .m:not(.mine) .b { box-shadow:0 1px 0 var(--line); }
+  :root[data-tone=light] .m:not(.mine) .b { box-shadow:0 1px 0 var(--line); }
   .mine .b { background:var(--mine); color:var(--on-mine); border-radius:var(--radius) var(--radius) 6px var(--radius); }
   .b a { color:inherit; text-decoration:underline; }
   .meta { display:flex; justify-content:flex-end; align-items:center; gap:5px; margin-top:2px; font-size:11px; opacity:.7;
@@ -184,7 +207,65 @@
   .item .v { margin-left:auto; color:var(--muted); font-size:14px; }
   .item.danger { color:var(--bad); }
 
-  .toast { position:fixed; left:50%; bottom:90px; translate:-50% 20px; opacity:0; pointer-events:none; z-index:30;
+  /* ---------- pinned chats ---------- */
+  .row .pin { width:15px; height:15px; color:var(--muted); flex:none; }
+  #pinBtn[aria-pressed=true] { color:var(--accent); }
+  #pinBtn[aria-pressed=true] svg { fill:currentColor; }
+
+  /* ---------- status strip (top of the chat list) ---------- */
+  #stories ul { padding-top:2px; }
+  .ring { display:block; padding:2.5px; border-radius:50%; background:var(--line); position:relative; }
+  .ring.unseen { background:conic-gradient(from 200deg, var(--accent), #ff5f8f, var(--accent)); }
+  .ring.empty { background:none; padding:2.5px; }
+  .ring .av { border:2.5px solid var(--panel); width:50px; height:50px; }
+  .ring .plus { position:absolute; right:-2px; bottom:-2px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+                background:var(--accent); color:var(--on-accent); border:2.5px solid var(--panel); font-weight:800; font-size:14px; line-height:1; }
+  #stories li button { width:60px; }
+  #stories li span.n { max-width:60px; }
+
+  /* ---------- status viewer (full screen) ---------- */
+  #viewer { position:fixed; inset:0; z-index:40; background:#000; color:#fff; display:flex; flex-direction:column; }
+  #viewer .bars { display:flex; gap:4px; padding:10px 12px 0; padding-top:calc(10px + env(safe-area-inset-top,0px)); }
+  #viewer .bars i { flex:1; height:3px; border-radius:2px; background:rgba(255,255,255,.3); overflow:hidden; }
+  #viewer .bars i b { display:block; height:100%; width:0; background:#fff; }
+  #viewer .vhead { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+  #viewer .vhead .av { width:36px; height:36px; }
+  #viewer .vhead div { flex:1; display:grid; }
+  #viewer .vhead span { font-size:13px; opacity:.75; }
+  #viewer .vhead button { color:#fff; padding:8px; border-radius:10px; }
+  #viewer .stage { flex:1; min-height:0; position:relative; display:grid; place-items:center; }
+  #viewer .stage > img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #viewer .vtext { width:100%; height:100%; display:grid; place-items:center; padding:30px; text-align:center;
+                   font-size:clamp(22px,6vw,34px); font-weight:700; line-height:1.3; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #viewer .cap { padding:14px 18px; padding-bottom:calc(18px + env(safe-area-inset-bottom,0px)); text-align:center; font-size:16px;
+                 white-space:pre-wrap; overflow-wrap:anywhere; background:linear-gradient(transparent,rgba(0,0,0,.6)); }
+  #viewer .tap { position:absolute; top:0; bottom:0; width:35%; }
+  #viewer .tap.prev { left:0; } #viewer .tap.next { right:0; width:65%; }
+
+  /* ---------- status composer, avatar picker, theme picker, group info ---------- */
+  .swatches { display:flex; gap:10px; flex-wrap:wrap; }
+  .swatches button { width:34px; height:34px; border-radius:50%; border:3px solid transparent; }
+  .swatches button[aria-pressed=true] { border-color:var(--ink); }
+  .stPreview { min-height:180px; border-radius:16px; display:grid; place-items:center; padding:18px; text-align:center; color:#fff;
+               font-size:22px; font-weight:700; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .stPhoto { max-height:240px; width:100%; object-fit:contain; border-radius:16px; background:var(--raised); }
+  .pick { display:grid; place-items:center; gap:6px; padding:18px; border-radius:16px; border:2px dashed var(--line); color:var(--muted); cursor:pointer; }
+  .faces { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .faces button { display:grid; justify-items:center; gap:6px; padding:10px 4px; border-radius:16px; font-size:13px; color:var(--muted); border:2px solid transparent; }
+  .faces button img { width:58px; height:58px; border-radius:50%; }
+  .faces button[aria-pressed=true] { border-color:var(--accent); color:var(--ink); background:var(--raised); }
+  .themes { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .themes button { border-radius:16px; padding:10px; border:2px solid var(--line); display:grid; gap:8px; text-align:left; font-weight:600; }
+  .themes button[aria-pressed=true] { border-color:var(--accent); }
+  .themes .demo { height:70px; border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
+  .themes .demo i { height:14px; border-radius:7px; width:60%; }
+  .themes .demo i:last-child { align-self:flex-end; width:50%; }
+  .tag { font-size:12px; color:var(--muted); font-weight:600; }
+  .people .rm { width:auto; flex:none; font-size:13px; font-weight:600; color:var(--bad); padding:6px 10px; border-radius:10px; }
+  .people .rm:hover { background:var(--raised); }
+  .sub { margin:14px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+
+  .toast { position:fixed; left:50%; bottom:90px; translate:-50% 20px; opacity:0; pointer-events:none; z-index:50;
            padding:10px 16px; border-radius:12px; background:var(--ink); color:var(--bg); font-size:14px; transition:.2s; max-width:90%; }
   .toast.show { opacity:1; translate:-50% 0; }
 </style>
@@ -226,6 +307,10 @@
       <button class="chip" data-f="groups" aria-pressed="false">Groups</button>
       <button class="chip" data-f="unread" aria-pressed="false">Unread</button>
     </div>
+    <section class="strip" id="stories">
+      <h2>Status</h2>
+      <ul id="storyList"></ul>
+    </section>
     <section class="strip" id="strip" hidden>
       <h2>Online now</h2>
       <ul id="onlineList"></ul>
@@ -240,6 +325,8 @@
       <button class="icon" id="back" aria-label="Back to chats"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <span id="cAv" class="av sm"></span>
       <div class="ctitle"><b id="cTitle"></b><span id="cSub"></span></div>
+      <button class="icon" id="pinBtn" aria-label="Pin chat" aria-pressed="false" title="Pin chat (up to 2)"><svg viewBox="0 0 24 24"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg></button>
+      <button class="icon" id="infoBtn" aria-label="Group members" title="Group members" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6.5 6.5 0 013.5 6"/></svg></button>
     </header>
     <div id="placeholder"><div class="logo"><i></i></div>Pick a chat on the left, or tap + to start one.</div>
     <div id="logs" aria-live="polite" hidden><button id="jump" hidden></button></div>
@@ -279,12 +366,85 @@
 <dialog class="sheet" id="menuSheet">
   <div class="grip"></div>
   <div class="menu-me"><span id="menuAv" class="av"></span><div><b id="menuName"></b><span class="muted" id="menuConn"></span></div></div>
+  <button class="item" id="faceBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 007 0M9 9.5h.01M15 9.5h.01"/></svg>My avatar<span class="v" id="faceV"></span></button>
   <button class="item" id="themeBtn"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>Theme<span class="v" id="themeV"></span></button>
   <button class="item" id="rttBtn"><svg viewBox="0 0 24 24"><path d="M4 16a8 8 0 1116 0"/><path d="M12 16l4-5"/></svg>My message speed<span class="v" id="rttV">–</span></button>
   <a class="item" href="/stats.html" style="color:inherit;text-decoration:none"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Server stats</a>
   <button class="item danger" id="logout"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 8l-4 4 4 4M6 12h10"/></svg>Log out</button>
   <button class="btn ghost" data-close>Close</button>
 </dialog>
+
+<!-- ===== group members (add / remove after the group exists) ===== -->
+<dialog class="sheet" id="groupSheet">
+  <div class="grip"></div>
+  <h2 id="gsTitle"></h2>
+  <span class="muted" id="gsSub"></span>
+  <p class="sub">Members</p>
+  <ul class="people" id="gsMembers"></ul>
+  <div id="gsAddBox">
+    <p class="sub">Add people</p>
+    <ul class="people" id="gsAdd"></ul>
+    <button class="btn accent" id="gsAddGo" disabled>Add</button>
+  </div>
+  <button class="btn ghost" id="gsLeave" style="color:var(--bad)">Leave group</button>
+  <button class="btn ghost" data-close>Close</button>
+</dialog>
+
+<!-- ===== new status ===== -->
+<dialog class="sheet" id="statusSheet">
+  <div class="grip"></div>
+  <h2>New status</h2>
+  <div class="seg" role="tablist">
+    <button role="tab" id="sText" aria-selected="true">Text</button>
+    <button role="tab" id="sPhoto" aria-selected="false">Photo</button>
+  </div>
+  <div id="sTextBox" class="stack">
+    <div class="stPreview" id="sPreview">Type a status</div>
+    <textarea id="sTextIn" class="field" rows="2" maxlength="500" placeholder="What's on your mind?"></textarea>
+    <div class="swatches" id="sColors"></div>
+  </div>
+  <div id="sPhotoBox" class="stack" hidden>
+    <label class="pick" id="sPick"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>Choose a photo<input id="sFile" type="file" accept="image/*" hidden></label>
+    <img id="sImg" class="stPhoto" alt="" hidden>
+    <input id="sCap" class="field" maxlength="500" placeholder="Add a caption (optional)" autocomplete="off">
+  </div>
+  <p class="err" id="sErr"></p>
+  <button class="btn accent" id="sGo">Post status</button>
+  <button class="btn ghost" data-close>Cancel</button>
+</dialog>
+
+<!-- ===== avatar picker (every account must choose one) ===== -->
+<dialog class="sheet" id="faceSheet">
+  <div class="grip"></div>
+  <h2>Pick your avatar</h2>
+  <p class="muted" style="margin:0 0 12px">Everyone sees this face next to your name.</p>
+  <div class="faces" id="faces"></div>
+  <p></p>
+  <button class="btn accent" id="faceGo">Save</button>
+  <button class="btn ghost" id="faceCancel" data-close>Cancel</button>
+</dialog>
+
+<!-- ===== theme picker ===== -->
+<dialog class="sheet" id="themeSheet">
+  <div class="grip"></div>
+  <h2>Theme</h2>
+  <div class="themes" id="themes"></div>
+  <p></p>
+  <button class="btn ghost" data-close>Done</button>
+</dialog>
+
+<!-- ===== status viewer ===== -->
+<div id="viewer" hidden>
+  <div class="bars" id="vBars"></div>
+  <div class="vhead">
+    <span class="av" id="vAv"></span>
+    <div><b id="vName"></b><span id="vTime"></span></div>
+    <button id="vDel" aria-label="Delete status" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button id="vClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="stage" id="vStage"></div>
+  <div class="cap" id="vCap" hidden></div>
+</div>
 
 <div class="toast" id="toast" role="status"></div>
 
@@ -311,9 +471,14 @@
      send:    {type:"register", name, password, last_id}   {type:"hello", name, password | token, last_id}   {type:"ping"}
               {type:"msg", client_id, text, to?|group?}     (to = user name, group = group id NUMBER, none = everyone)
               {type:"create_group", name, members:[...]}
+              {type:"add_members", group, members:[...]}  {type:"remove_member", group, member}   (admin; own name = leave)
+              {type:"set_avatar", avatar}  {type:"post_status", text, image, bg}  {type:"delete_status", id}
+              {type:"pin", chat, pinned}   (chat = "all", "u:<name>" or "g:<id>"; at most 2 pinned)
      receive: {type:"welcome", name, token}  {type:"pong"}
               {type:"msg", id, sender, text, ts, client_id, to, group}
-              {type:"users", names}  {type:"groups", groups:[{id,name,members}]}  {type:"presence", users}
+              {type:"users", names, avatars}  {type:"groups", groups:[{id,name,admin,members}]}  {type:"presence", users}
+              {type:"statuses", statuses:[...]}  {type:"status", id, owner, text, image, bg, ts}  {type:"status_deleted", id}
+              {type:"pins", chats:[...]}
               {type:"error", reason, client_id}                                                                   */
 const WS_PORT = 8765, MAX_TEXT = 500;
 
@@ -333,6 +498,65 @@ const pending = [];                 // {cid, text, key, target, ts, el, sentAt}
 const rtts = [];                    // round trips in ms
 const chats = new Map();            // key -> {key, title, target, log, unread, last, lastDay, members, lastSender}
 let readUpTo = {};                  // key -> highest id the user has seen in that chat (saved, so reloads don't show old messages as new)
+let faces = {}, facesLoaded = false; // name -> avatar id (from the server's "users"); no entry = the default stick man
+let pins = [];                      // pinned chat keys, in pin order (kept on the server, at most MAX_PINS)
+const MAX_PINS = 2;
+const statuses = new Map();         // status id -> {id, owner, text, image, bg, ts}
+let statusSeen = new Set();         // status ids this user has already watched (saved on this phone)
+
+// ---------- avatars: 7 faces drawn as small SVG pictures ----------
+// Shown with <img src="data:image/svg+xml,..."> so no markup is ever injected into the page.
+const FACE_SVG = {
+  stickman: `<rect width="64" height="64" fill="#fff1b8"/><circle cx="32" cy="34" r="20" fill="#fff" stroke="#222" stroke-width="3"/>
+    <path d="M30 14q1-7 7-6" fill="none" stroke="#222" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M20 24l8-3M36 23h8" stroke="#222" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="25" cy="30" r="2.6" fill="#222"/><circle cx="40" cy="30" r="2.6" fill="#222"/>
+    <path d="M22 39q10 10 20 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+    <path d="M31 44q3 6 7 0" fill="#ff7a8a" stroke="#222" stroke-width="2" stroke-linejoin="round"/>`,
+  girl: `<rect width="64" height="64" fill="#ffd3e1"/><path d="M12 38c0-17 9-26 20-26s20 9 20 26v26H12z" fill="#5a3825"/>
+    <ellipse cx="32" cy="36" rx="15" ry="16" fill="#f7cba4"/>
+    <path d="M17 33c2-11 8-16 15-16s13 5 15 16c-5-6-10-8-15-8s-10 2-15 8z" fill="#5a3825"/>
+    <circle cx="44" cy="15" r="4.5" fill="#ff4f7b"/><circle cx="51" cy="19" r="4.5" fill="#ff4f7b"/><circle cx="47.5" cy="17" r="2.2" fill="#c9184a"/>
+    <circle cx="26" cy="37" r="2.4" fill="#2b1d14"/><circle cx="38" cy="37" r="2.4" fill="#2b1d14"/>
+    <path d="M23.5 34.5l-2-2M40.5 34.5l2-2" stroke="#2b1d14" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="22.5" cy="42" r="2.6" fill="#ff8fa8" opacity=".7"/><circle cx="41.5" cy="42" r="2.6" fill="#ff8fa8" opacity=".7"/>
+    <path d="M28 45q4 3 8 0" fill="none" stroke="#c2475f" stroke-width="2" stroke-linecap="round"/>`,
+  boy: `<rect width="64" height="64" fill="#cfe5ff"/><circle cx="17" cy="37" r="4" fill="#e9b48a"/><circle cx="47" cy="37" r="4" fill="#e9b48a"/>
+    <ellipse cx="32" cy="37" rx="15" ry="16" fill="#f0bf94"/>
+    <path d="M17 33c-1-12 6-19 15-19s17 6 15 19c-3-5-7-8-12-7-4-3-11-2-18 7z" fill="#3b2a20"/>
+    <path d="M23 32h6M35 32h6" stroke="#3b2a20" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="26" cy="37" r="2.4" fill="#22170f"/><circle cx="38" cy="37" r="2.4" fill="#22170f"/>
+    <path d="M27 44q5 4 10 0" fill="none" stroke="#8a3b2a" stroke-width="2.2" stroke-linecap="round"/>`,
+  fish: `<rect width="64" height="64" fill="#bfeefe"/><path d="M24 20q8-11 19-3z" fill="#ff7f11"/>
+    <ellipse cx="34" cy="35" rx="21" ry="17" fill="#ff9f43"/>
+    <path d="M22 25q-5 10 0 20" fill="none" stroke="#e0701a" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="40" cy="30" r="6" fill="#fff"/><circle cx="41.5" cy="30" r="3" fill="#1b1b1b"/><circle cx="42.6" cy="29" r="1" fill="#fff"/>
+    <ellipse cx="51" cy="41" rx="3" ry="3.5" fill="#c2410c"/>
+    <circle cx="57" cy="22" r="2.5" fill="none" stroke="#fff" stroke-width="1.5"/><circle cx="59" cy="14" r="1.6" fill="none" stroke="#fff" stroke-width="1.3"/>`,
+  cat: `<rect width="64" height="64" fill="#ffe8b8"/><path d="M13 31L15 9l15 11zM51 31L49 9 34 20z" fill="#9aa0a6"/>
+    <path d="M18 25l1-10 7 5zM46 25l-1-10-7 5z" fill="#f7a8b8"/><ellipse cx="32" cy="38" rx="19" ry="17" fill="#aab0b6"/>
+    <ellipse cx="25" cy="35" rx="3.2" ry="4.2" fill="#7bc043"/><ellipse cx="39" cy="35" rx="3.2" ry="4.2" fill="#7bc043"/>
+    <ellipse cx="25" cy="35" rx="1.1" ry="3.4" fill="#111"/><ellipse cx="39" cy="35" rx="1.1" ry="3.4" fill="#111"/>
+    <path d="M29.5 41h5l-2.5 3z" fill="#f17a96"/>
+    <path d="M32 44q-2 3-5 1.5M32 44q2 3 5 1.5" fill="none" stroke="#444" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M22 42l-10-1.5M22 45l-10 2M42 42l10-1.5M42 45l10 2" stroke="#555" stroke-width="1.3" stroke-linecap="round"/>`,
+  robot: `<rect width="64" height="64" fill="#dfe6ee"/><path d="M32 15V8" stroke="#5b6573" stroke-width="2.5"/><circle cx="32" cy="7" r="3" fill="#ff5a5f"/>
+    <rect x="9" y="30" width="6" height="12" rx="2" fill="#5b6573"/><rect x="49" y="30" width="6" height="12" rx="2" fill="#5b6573"/>
+    <rect x="14" y="16" width="36" height="36" rx="9" fill="#9fb0c3" stroke="#5b6573" stroke-width="2.5"/>
+    <rect x="20" y="26" width="9" height="9" rx="2" fill="#1e293b"/><rect x="35" y="26" width="9" height="9" rx="2" fill="#1e293b"/>
+    <circle cx="24.5" cy="30.5" r="2" fill="#5ff1ff"/><circle cx="39.5" cy="30.5" r="2" fill="#5ff1ff"/>
+    <rect x="22" y="41" width="20" height="6" rx="2" fill="#1e293b"/><path d="M27 41v6M32 41v6M37 41v6" stroke="#9fb0c3" stroke-width="1.5"/>`,
+  alien: `<rect width="64" height="64" fill="#2b2d5c"/><circle cx="9" cy="12" r="1.2" fill="#fff"/><circle cx="55" cy="9" r="1" fill="#fff"/><circle cx="57" cy="50" r="1.2" fill="#fff"/>
+    <path d="M32 10c13 0 22 9 22 20 0 13-12 25-22 25S10 43 10 30c0-11 9-20 22-20z" fill="#7ee07e"/>
+    <ellipse cx="23" cy="32" rx="7.5" ry="4.5" transform="rotate(25 23 32)" fill="#111"/>
+    <ellipse cx="41" cy="32" rx="7.5" ry="4.5" transform="rotate(-25 41 32)" fill="#111"/>
+    <circle cx="21" cy="30" r="1.5" fill="#fff"/><circle cx="39" cy="30" r="1.5" fill="#fff"/>
+    <path d="M29 46q3 2 6 0" fill="none" stroke="#245c24" stroke-width="2" stroke-linecap="round"/>`,
+};
+const FACE_LABEL = { stickman: "Stick man", girl: "Girl", boy: "Boy", fish: "Fish", cat: "Cat", robot: "Robot", alien: "Alien" };
+const faceOf = (n) => FACE_SVG[faces[n]] ? faces[n] : "stickman";
+const faceURL = (id) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${FACE_SVG[id]}</svg>`);
+function faceImg(name) { const i = mk("img"); i.src = faceURL(faceOf(name)); i.alt = ""; return i; }
 
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -372,7 +596,9 @@ function paintAvatar(el, key, title) {
   const name = (title || "?").replace(/^#\s*/, "");
   let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) % 360;
   el.style.setProperty("--h", h);
-  el.textContent = key === "all" ? "#" : [...name][0] || "?";
+  const person = key.startsWith("u:");
+  if (person) el.replaceChildren(faceImg(name)); else el.textContent = key === "all" ? "#" : [...name][0] || "?";
+  el.classList.toggle("pic", person);
   el.classList.toggle("group", key.startsWith("g:"));
   el.classList.toggle("room", key === "all");
   el.classList.toggle("on", key.startsWith("u:") && online.has(name));
@@ -434,6 +660,9 @@ function updateHeader() {
   else if (c.members) { const n = c.members.filter((x) => online.has(x)).length; text = `${c.members.length} members · ${n} online`; }
   else text = "Group";
   sub.textContent = text; sub.className = on ? "on" : "";
+  $("pinBtn").setAttribute("aria-pressed", pins.includes(current));
+  $("pinBtn").setAttribute("aria-label", pins.includes(current) ? "Unpin chat" : "Pin chat");
+  $("infoBtn").hidden = !current.startsWith("g:");
 }
 
 function updateJump() { $("jump").hidden = !newBelow; $("jump").textContent = `↓ ${newBelow} new message${newBelow > 1 ? "s" : ""}`; }
@@ -445,15 +674,18 @@ function renderList() {
     .filter((c) => filter === "all" || (filter === "people" && c.key.startsWith("u:")) || (filter === "groups" && c.key.startsWith("g:"))
                    || (filter === "unread" && c.unread > 0))
     .filter((c) => !q || c.title.toLowerCase().includes(q))
-    .sort((a, b) => (b.key === "all") - (a.key === "all") || (b.last?.ts || 0) - (a.last?.ts || 0) || a.title.localeCompare(b.title));
+    .sort((a, b) => pinRank(a.key) - pinRank(b.key)                       // pinned chats first, in pin order
+                    || (b.key === "all") - (a.key === "all") || (b.last?.ts || 0) - (a.last?.ts || 0) || a.title.localeCompare(b.title));
 
   $("rows").replaceChildren(...list.map((c) => {
     const li = mk("li"), b = mk("button", "row" + (c.key === current ? " active" : "") + (c.unread ? " unread" : ""));
     b.onclick = () => openChat(c.key);
+    b.oncontextmenu = (e) => { e.preventDefault(); togglePin(c.key); };   // right-click / long-press = pin or unpin
     const av = mk("span", "av"); paintAvatar(av, c.key, c.title);
     const body = mk("span", "body"), l1 = mk("span", "l1"), l2 = mk("span", "l2");
     l1.append(mk("span", "t", c.title));
     if (c.key.startsWith("u:") && viaOf(c.title)) l1.append(viaTag(c.title));
+    if (pins.includes(c.key)) { const pi = svg("M9 3h6l-1 7 4 4H6l4-4zM12 14v7"); pi.classList.add("pin"); l1.append(pi); }
     if (c.last) l1.append(mk("span", "tm", shortTime(c.last.ts)));
     let pv;
     if (c.last) pv = (c.last.sender === user ? "You: " : c.key.startsWith("u:") ? "" : c.last.sender + ": ") + c.last.text.replace(/\s+/g, " ");
@@ -476,6 +708,21 @@ function renderList() {
 }
 const ensureChatQuiet = (n) => ensureChat("u:" + n, n, { to: n });
 
+// ---------- pinned chats (at most 2) ----------
+const pinRank = (key) => pins.includes(key) ? pins.indexOf(key) : MAX_PINS;
+function togglePin(key) {
+  const on = pins.includes(key);
+  if (!on && pins.length >= MAX_PINS) {
+    const names = pins.map((k) => chats.get(k)?.title || k).join(" and ");
+    return toast(`You can pin only ${MAX_PINS} chats. Unpin ${names} first.`);
+  }
+  if (!joined) return toast("You're offline. Try again when connected.");
+  sendJSON({ type: "pin", chat: key, pinned: !on });
+  pins = on ? pins.filter((k) => k !== key) : [...pins, key];      // show it now; the server's "pins" answer confirms
+  renderList(); updateHeader();
+  toast(on ? "Unpinned" : "Pinned to the top");
+}
+
 // ---------- drawing one message ----------
 function render(chat, m, state) {
   const mine = m.sender === user;
@@ -484,8 +731,10 @@ function render(chat, m, state) {
   if (day !== chat.lastDay) { chat.lastDay = day; chat.lastSender = null; chat.log.append(mk("div", "day", dayLabel(m.ts))); }
   if (!mine && chat.key !== "all" && !chat.key.startsWith("g:")) {}            // private chat: the header already says who
   else if (!mine && chat.lastSender !== m.sender) {
-    const w = mk("div", "who", m.sender); let h = 0; for (const ch of m.sender) h = (h * 31 + ch.codePointAt(0)) % 360;
-    w.style.color = `hsl(${h} 70% ${document.documentElement.dataset.theme === "light" ? 35 : 70}%)`; w.append(viaTag(m.sender)); el.append(w);
+    const w = mk("div", "who"); let h = 0; for (const ch of m.sender) h = (h * 31 + ch.codePointAt(0)) % 360;
+    const face = faceImg(m.sender); face.dataset.face = m.sender;           // repainted if they change avatar
+    w.style.color = `hsl(${h} 70% ${document.documentElement.dataset.tone === "light" ? 35 : 70}%)`;
+    w.append(face, m.sender, viaTag(m.sender)); el.append(w);
   }
   chat.lastSender = m.sender;
   const b = mk("div", "b"); b.dir = "auto"; linkify(b, m.text);
@@ -552,13 +801,224 @@ function handleError(e) {
 const reasonText = (r) => ({ "not a member": "You're not in this group.", "message too long": `Too long (max ${MAX_TEXT}).` })[r] || r;
 
 function handleGroups(list) {
+  const now = new Set(list.map((g) => "g:" + g.id));
+  // a group that is no longer in the list: this user was removed (or left), so drop the chat
+  for (const c of [...chats.values()]) {
+    if (!c.key.startsWith("g:") || now.has(c.key)) continue;
+    if (c.members) toast(`You're no longer in “${c.title}”.`);
+    c.log.remove(); chats.delete(c.key);
+    if (pins.includes(c.key)) { pins = pins.filter((k) => k !== c.key); sendJSON({ type: "pin", chat: c.key, pinned: false }); }
+    if (current === c.key) { closeChat(); if ($("groupSheet").open) $("groupSheet").close(); }
+  }
   list.forEach((g) => {
     const c = ensureChat("g:" + g.id, "", { group: g.id });
-    c.title = g.name; c.members = g.members || [];
+    c.title = g.name; c.members = g.members || []; c.admin = g.admin;
     if (wantGroup === g.name) { wantGroup = null; openChat("g:" + g.id); }
   });
   renderList(); updateHeader();
+  if ($("groupSheet").open) fillGroupSheet();
 }
+
+// ---------- group members: add / remove after the group was created ----------
+// The creator is the admin. Groups made before admins existed (admin = null) can be managed by any member.
+const canManage = (c) => c.admin == null || c.admin === user;
+function fillGroupSheet() {
+  const c = chats.get(current); if (!c || !c.members) return;
+  const admin = canManage(c);
+  $("gsTitle").textContent = c.title;
+  $("gsSub").textContent = `${c.members.length} members` + (c.admin ? ` · admin: ${c.admin === user ? "you" : c.admin}` : "");
+  $("gsMembers").replaceChildren(...[...c.members].sort((a, b) => (b === c.admin) - (a === c.admin) || a.localeCompare(b)).map((n) => {
+    const li = mk("li"), row = mk("label"), av = mk("span", "av sm"); paintAvatar(av, "u:" + n, n);
+    row.append(av, mk("span", "nm", n === user ? n + " (you)" : n));
+    if (n === c.admin) row.append(mk("span", "tag", "Admin"));
+    else if (admin && n !== user) {
+      const rm = mk("button", "rm", "Remove"); rm.type = "button";
+      rm.onclick = () => { if (confirm(`Remove ${n} from “${c.title}”?`)) sendJSON({ type: "remove_member", group: c.target.group, member: n }); };
+      row.append(rm);
+    }
+    li.append(row); return li;
+  }));
+  const addable = others().filter((n) => !c.members.includes(n));
+  $("gsAddBox").hidden = !admin;
+  $("gsAdd").replaceChildren(...addable.map((n) => personRow(n, () => {
+    $("gsAddGo").disabled = !$("gsAdd").querySelector("input:checked");
+  }, true)));
+  if (!addable.length) $("gsAdd").append(mk("li", "none", "Everyone is already in this group."));
+  $("gsAddGo").disabled = true;
+}
+$("infoBtn").onclick = () => { fillGroupSheet(); $("groupSheet").showModal(); };
+$("cTitle").onclick = () => { if (current?.startsWith("g:")) $("infoBtn").onclick(); };
+$("gsAddGo").onclick = () => {
+  const c = chats.get(current), names = [...$("gsAdd").querySelectorAll("input:checked")].map((x) => x.value);
+  if (!names.length) return;
+  if (!sendJSON({ type: "add_members", group: c.target.group, members: names })) return toast("You're offline. Try again when connected.");
+  toast(`Adding ${names.join(", ")}…`);
+};
+$("gsLeave").onclick = () => {
+  const c = chats.get(current);
+  if (!confirm(`Leave “${c.title}”? You'll stop getting its messages.`)) return;
+  if (!sendJSON({ type: "remove_member", group: c.target.group, member: user })) toast("You're offline. Try again when connected.");
+};
+$("pinBtn").onclick = () => current && togglePin(current);
+
+// ---------- avatars ----------
+let faceChoice = "stickman";
+function openFaces(required) {
+  faceChoice = faceOf(user);
+  $("faces").replaceChildren(...Object.keys(FACE_SVG).map((id) => {
+    const b = mk("button"), img = mk("img"); img.src = faceURL(id); img.alt = "";
+    b.type = "button"; b.setAttribute("aria-pressed", id === faceChoice); b.append(img, FACE_LABEL[id] + (id === "stickman" ? " (default)" : ""));
+    b.onclick = () => { faceChoice = id; $("faces").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
+    return b;
+  }));
+  $("faceSheet").dataset.required = required ? "1" : "";
+  $("faceCancel").hidden = required;
+  $("faceSheet").showModal();
+}
+$("faceGo").onclick = () => {
+  if (!sendJSON({ type: "set_avatar", avatar: faceChoice })) return toast("You're offline. Try again when connected.");
+  faces[user] = faceChoice; repaintFaces();
+  $("faceSheet").dataset.required = ""; $("faceSheet").close();
+};
+// A new account (or an old one that never picked) must choose before chatting: Esc and tapping outside don't close it.
+$("faceSheet").addEventListener("cancel", (e) => { if ($("faceSheet").dataset.required) e.preventDefault(); });
+$("faceBtn").onclick = () => { $("menuSheet").close(); openFaces(false); };
+function repaintFaces() {
+  paintAvatar($("meAv"), "u:" + user, user);
+  document.querySelectorAll("img[data-face]").forEach((i) => { i.src = faceURL(faceOf(i.dataset.face)); });
+  renderList(); updateHeader(); renderStories();
+}
+function handleUsers(m) {
+  allUsers = m.names || []; faces = m.avatars || {};
+  repaintFaces();
+  if (!facesLoaded) { facesLoaded = true; if (!faces[user] && !$("faceSheet").open) openFaces(true); }
+}
+
+// ---------- status: a text (on a colour) or a photo with an optional caption; gone after 24 hours ----------
+const STATUS_LIFE = 24 * 3600, STATUS_COLORS = ["#6c5ce7", "#e84393", "#00a884", "#0984e3", "#e17055", "#2d3436"];
+const liveStatuses = () => [...statuses.values()].filter((st) => st.ts > Date.now() / 1000 - STATUS_LIFE).sort((a, b) => a.ts - b.ts);
+function storyOwners() {
+  // me first, then people with something I haven't watched, then the rest; newest first inside each
+  const by = new Map();
+  for (const st of liveStatuses()) { if (!by.has(st.owner)) by.set(st.owner, []); by.get(st.owner).push(st); }
+  const rest = [...by.keys()].filter((n) => n !== user).map((n) => ({ n, list: by.get(n), unseen: by.get(n).some((x) => !statusSeen.has(x.id)) }))
+    .sort((a, b) => b.unseen - a.unseen || b.list.at(-1).ts - a.list.at(-1).ts);
+  return { mine: by.get(user) || [], rest };
+}
+function renderStories() {
+  if (!user) return;
+  const { mine, rest } = storyOwners();
+  const item = (name, label, list, unseen, plus) => {
+    const li = mk("li"), b = mk("button"), ring = mk("span", "ring" + (!list.length ? " empty" : unseen ? " unseen" : "")), av = mk("span", "av");
+    paintAvatar(av, "u:" + name, name); av.classList.remove("on"); ring.append(av);
+    if (plus) { const p = mk("span", "plus", "+"); p.onclick = (e) => { e.stopPropagation(); openComposer(); }; ring.append(p); }
+    b.append(ring, mk("span", "n", label));
+    b.onclick = () => list.length ? openViewer(name) : openComposer();
+    li.append(b); return li;
+  };
+  $("storyList").replaceChildren(item(user, "My status", mine, false, true), ...rest.map((o) => item(o.n, o.n, o.list, o.unseen, false)));
+}
+function handleStatus(st) { if (Number.isInteger(st.id)) statuses.set(st.id, st); renderStories(); }
+setInterval(() => { if (user) renderStories(); }, 60000);                 // expired statuses disappear on their own
+
+// composer
+let stKind = "text", stColor = STATUS_COLORS[0], stImage = "";
+function stTab(photo) {
+  stKind = photo ? "photo" : "text";
+  $("sText").setAttribute("aria-selected", !photo); $("sPhoto").setAttribute("aria-selected", photo);
+  $("sTextBox").hidden = photo; $("sPhotoBox").hidden = !photo; $("sErr").textContent = "";
+}
+function stPreview() { const t = $("sTextIn").value; $("sPreview").textContent = t || "Type a status"; $("sPreview").style.background = stColor; }
+function openComposer() {
+  stImage = ""; $("sTextIn").value = ""; $("sCap").value = ""; $("sFile").value = ""; $("sImg").hidden = true; $("sPick").hidden = false;
+  stColor = STATUS_COLORS[0];
+  $("sColors").replaceChildren(...STATUS_COLORS.map((col) => {
+    const b = mk("button"); b.type = "button"; b.style.background = col; b.setAttribute("aria-label", "Colour " + col);
+    b.setAttribute("aria-pressed", col === stColor);
+    b.onclick = () => { stColor = col; $("sColors").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); stPreview(); };
+    return b;
+  }));
+  stTab(false); stPreview(); $("statusSheet").showModal();
+}
+$("sText").onclick = () => stTab(false);
+$("sPhoto").onclick = () => stTab(true);
+$("sTextIn").oninput = stPreview;
+$("sImg").onclick = () => $("sFile").click();
+// Photos are shrunk to at most 1080 px and re-saved as JPEG in the browser, so they fit in one WebSocket frame.
+$("sFile").onchange = () => {
+  const file = $("sFile").files[0]; if (!file) return;
+  $("sErr").textContent = "";
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    let q = 0.82; stImage = cv.toDataURL("image/jpeg", q);
+    while (stImage.length > 1_900_000 && q > 0.3) { q -= 0.15; stImage = cv.toDataURL("image/jpeg", q); }
+    $("sImg").src = stImage; $("sImg").hidden = false; $("sPick").hidden = true;
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $("sErr").textContent = "That file isn't a picture this browser can open."; };
+  img.src = url;
+};
+$("sGo").onclick = () => {
+  const photo = stKind === "photo", text = photo ? $("sCap").value : $("sTextIn").value;
+  if (photo && !stImage) return $("sErr").textContent = "Choose a photo first.";
+  if (!photo && !text.trim()) return $("sErr").textContent = "Type something first.";
+  if (!joined) return $("sErr").textContent = "You're offline. Try again when connected.";
+  sendJSON({ type: "post_status", text, ...(photo ? { image: stImage } : { bg: stColor }) });
+  $("statusSheet").close(); toast("Status posted. It disappears after 24 hours.");
+};
+
+// viewer: tap the right side for the next status, the left side for the previous one
+const STATUS_MS = 5000;
+let vOwner = null, vList = [], vIndex = 0, vTimer = null, vStart = 0, vRaf = 0;
+function openViewer(owner) {
+  vOwner = owner; vList = liveStatuses().filter((st) => st.owner === owner);
+  if (!vList.length) return;
+  vIndex = owner === user ? 0 : Math.max(0, vList.findIndex((st) => !statusSeen.has(st.id)));
+  $("viewer").hidden = false; showStatus();
+}
+function closeViewer() { clearTimeout(vTimer); cancelAnimationFrame(vRaf); $("viewer").hidden = true; vOwner = null; renderStories(); }
+function showStatus() {
+  clearTimeout(vTimer); cancelAnimationFrame(vRaf);
+  const st = vList[vIndex];
+  statusSeen.add(st.id); store.set("chat_status_seen_" + user, [...statusSeen].slice(-500));
+  $("vBars").replaceChildren(...vList.map((_, i) => { const bar = mk("i"), fill = mk("b"); fill.style.width = i < vIndex ? "100%" : "0"; bar.append(fill); return bar; }));
+  paintAvatar($("vAv"), "u:" + st.owner, st.owner); $("vAv").classList.remove("on");
+  $("vName").textContent = st.owner === user ? "My status" : st.owner;
+  const ago = Math.max(0, Math.round((Date.now() / 1000 - st.ts) / 60));
+  $("vTime").textContent = ago < 1 ? "just now" : ago < 60 ? `${ago} min ago` : `${Math.floor(ago / 60)} h ago`;
+  $("vDel").hidden = st.owner !== user;
+  const stage = $("vStage"), prev = mk("button", "tap prev"), next = mk("button", "tap next");
+  prev.setAttribute("aria-label", "Previous"); next.setAttribute("aria-label", "Next");
+  prev.onclick = () => stepStatus(-1); next.onclick = () => stepStatus(1);
+  if (st.image) { const img = mk("img"); img.src = st.image; img.alt = st.text || "Status photo"; stage.replaceChildren(img, prev, next); }
+  else { const t = mk("div", "vtext", st.text); t.dir = "auto"; t.style.background = st.bg || STATUS_COLORS[0]; stage.replaceChildren(t, prev, next); }
+  $("vCap").hidden = !(st.image && st.text); $("vCap").textContent = st.image ? st.text : ""; $("vCap").dir = "auto";
+  const fill = $("vBars").children[vIndex].firstChild; vStart = performance.now();
+  const tick = () => { fill.style.width = Math.min(100, (performance.now() - vStart) / STATUS_MS * 100) + "%"; vRaf = requestAnimationFrame(tick); };
+  tick(); vTimer = setTimeout(() => stepStatus(1), STATUS_MS);
+}
+function stepStatus(d) {
+  vIndex += d;
+  if (vIndex < 0) vIndex = 0;
+  if (vIndex < vList.length) return showStatus();
+  // finished this person: go on to the next person with unwatched statuses, or close
+  const nextOwner = storyOwners().rest.find((o) => o.n !== vOwner && o.unseen);
+  if (nextOwner) openViewer(nextOwner.n); else closeViewer();
+}
+$("vClose").onclick = closeViewer;
+$("vDel").onclick = () => {
+  const st = vList[vIndex]; clearTimeout(vTimer); cancelAnimationFrame(vRaf);
+  if (!confirm("Delete this status?")) return showStatus();
+  sendJSON({ type: "delete_status", id: st.id });
+  statuses.delete(st.id); vList.splice(vIndex, 1);
+  if (vList.length) { vIndex = Math.min(vIndex, vList.length - 1); showStatus(); } else closeViewer();
+};
+addEventListener("keydown", (e) => {
+  if ($("viewer").hidden) return;
+  if (e.key === "Escape") closeViewer(); else if (e.key === "ArrowRight") stepStatus(1); else if (e.key === "ArrowLeft") stepStatus(-1);
+});
 
 // ---------- connection ----------
 function sendJSON(obj) {
@@ -586,7 +1046,11 @@ function connect(force) {
     if (m.type === "welcome") { onWelcome(m); return; }
     if (m.type === "error" && !joined) { loginFailed(m.reason); return; }
     if (m.type === "msg") handleMsg(m);
-    else if (m.type === "users") { allUsers = m.names || []; }
+    else if (m.type === "users") handleUsers(m);
+    else if (m.type === "statuses") { statuses.clear(); (m.statuses || []).forEach((st) => statuses.set(st.id, st)); renderStories(); }
+    else if (m.type === "status") handleStatus(m);
+    else if (m.type === "status_deleted") { statuses.delete(m.id); renderStories(); }
+    else if (m.type === "pins") { pins = m.chats || []; renderList(); updateHeader(); }
     else if (m.type === "presence") { online = new Set(m.users || []); via = m.via || {}; renderList(); updateHeader(); refreshVia(); }
     else if (m.type === "groups") handleGroups(m.groups || []);
     else if (m.type === "error") handleError(m);
@@ -705,16 +1169,41 @@ $("pGroup").onsubmit = (e) => {
   $("newSheet").close(); toast(`Creating “${name}”…`);
 };
 document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => b.closest("dialog").close());
-document.querySelectorAll("dialog").forEach((d) => d.onclick = (e) => { if (e.target === d) d.close(); });
+document.querySelectorAll("dialog").forEach((d) => d.onclick = (e) => { if (e.target === d && !d.dataset.required) d.close(); });
 
 // ---------- menu ----------
+// Themes: each one is a set of CSS variables (see the top of <style>). The choice is saved on this phone.
+const THEMES = {
+  light:  { label: "Light",  tone: "light", bg: "#f4f2ed", theirs: "#ffffff", mine: "#1a1d23" },
+  dark:   { label: "Dark",   tone: "dark",  bg: "#101418", theirs: "#1f262e", mine: "#ffb547" },
+  forest: { label: "Forest", tone: "dark",  bg: "#0e1912", theirs: "#1b3024", mine: "linear-gradient(135deg,#2e9a57,#8bdc72)" },
+  sea:    { label: "Sea",    tone: "dark",  bg: "#06182a", theirs: "#0f2f4a", mine: "linear-gradient(135deg,#2a8fe0,#45d3e6)" },
+};
 function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  document.querySelector("meta[name=theme-color]").content = t === "light" ? "#f4f2ed" : "#101418";
-  $("themeV").textContent = t === "light" ? "Light" : "Dark";
+  if (!THEMES[t]) t = "dark";
+  const th = THEMES[t];
+  document.documentElement.dataset.theme = t; document.documentElement.dataset.tone = th.tone;
+  document.querySelector("meta[name=theme-color]").content = th.bg;
+  $("themeV").textContent = th.label;
+  document.querySelectorAll(".m .who").forEach((w) => {                  // sender names are coloured for the background
+    let h = 0; for (const ch of w.querySelector("img").dataset.face) h = (h * 31 + ch.codePointAt(0)) % 360;
+    w.style.color = `hsl(${h} 70% ${th.tone === "light" ? 35 : 70}%)`;
+  });
+}
+function fillThemes() {
+  const cur = document.documentElement.dataset.theme;
+  $("themes").replaceChildren(...Object.entries(THEMES).map(([id, th]) => {
+    const b = mk("button"), demo = mk("span", "demo"), a = mk("i"), c = mk("i");
+    b.type = "button"; b.setAttribute("aria-pressed", id === cur);
+    demo.style.background = th.bg; a.style.background = th.theirs; c.style.background = th.mine;
+    demo.append(a, c); b.append(demo, th.label);
+    b.onclick = () => { applyTheme(id); store.set("chat_theme", id); fillThemes(); };
+    return b;
+  }));
 }
 $("menuBtn").onclick = () => {
   paintAvatar($("menuAv"), "u:" + user, user); $("menuName").textContent = user;
+  $("faceV").textContent = FACE_LABEL[faceOf(user)];
   $("menuConn").textContent = connected ? `Connected · ${online.size} online` : "Offline";
   if (rtts.length) {
     const s = [...rtts].sort((a, b) => a - b);
@@ -722,7 +1211,7 @@ $("menuBtn").onclick = () => {
   }
   $("menuSheet").showModal();
 };
-$("themeBtn").onclick = () => { const t = document.documentElement.dataset.theme === "light" ? "dark" : "light"; applyTheme(t); store.set("chat_theme", t); };
+$("themeBtn").onclick = () => { $("menuSheet").close(); fillThemes(); $("themeSheet").showModal(); };
 $("rttBtn").onclick = () => {
   if (!rtts.length) return toast("Send a few messages first.");
   const s = [...rtts].sort((a, b) => a - b), avg = s.reduce((a, b) => a + b, 0) / s.length, f = (x) => x.toFixed(1) + " ms";
@@ -740,6 +1229,8 @@ function start(name, how) {
   for (const c of chats.values()) c.log.remove();           // a different user may log in after a failed try
   chats.clear(); seen.clear(); pending.length = 0; lastId = 0; current = null;
   readUpTo = store.get("chat_read_" + user, {});
+  statusSeen = new Set(store.get("chat_status_seen_" + user, [])); statuses.clear();
+  faces = {}; facesLoaded = false; pins = [];
   paintAvatar($("meAv"), "u:" + user, user);
   ensureChat("all", "Everyone", {});
   // messages that were still unsent when the page was closed: show them and send them again
@@ -747,7 +1238,7 @@ function start(name, how) {
     const chat = ensureChat(p.key, p.title, p.target);
     p.el = render(chat, { sender: user, text: p.text, ts: p.ts }, "pending"); pending.push(p);
   }
-  renderList();
+  renderList(); renderStories();
   if (matchMedia("(min-width:761px)").matches) openChat("all"); else closeChat();
   connect(true);
 }
