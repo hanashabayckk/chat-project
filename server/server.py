@@ -9,10 +9,10 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from websockets.asyncio.server import serve
 import metrics
 from tcp_codec import encode_line, decode_line   # escaping for protocol 2, see tcp_codec.py
-from storage import history_for, login, create_group
-from hub import clients, handle_message, push_users, push_groups, push_presence, leave
+from storage import history_for, login, create_group, can_manage, add_members, remove_member, user_exists, members_of
+from hub import clients, handle_message, push_users, push_groups, push_presence, push_pins, leave
 from config import (HOST, HTTP_PORT, WS_PORT, TCP_PORT, MAX_NAME, MAX_TEXT, MIN_PASSWORD, TCP_IDLE_TIMEOUT,
-                    WS_PING_INTERVAL, WS_PING_TIMEOUT, WS_CLOSE_TIMEOUT, CLIENT_DIR)
+                    WS_PING_INTERVAL, WS_PING_TIMEOUT, WS_CLOSE_TIMEOUT, WS_MAX_FRAME, CLIENT_DIR)
 from ws_protocol import ws_handler
 
 
@@ -41,8 +41,8 @@ class TCPClient:
         await self.write_line(["MSG", msg["id"], msg["sender"], msg.get("to") or "",
                                group, msg.get("client_id") or "", msg["text"]])
  
-    async def send_users(self, names):
-        # USERS|Ali|Sara|Khaled  (everyone who ever joined)
+    async def send_users(self, names, avatars=None):
+        # USERS|Ali|Sara|Khaled  (everyone who ever joined; avatars are only drawn by the web page)
         await self.write_line(["USERS", *names])
  
     async def send_groups(self, groups):
@@ -61,6 +61,12 @@ class TCPClient:
             pairs += [n, via.get(n, "")]
         await self.write_line(["VIA", *pairs])
  
+    # Statuses, avatars and pinned chats are web-page features: the terminal client has nothing
+    # to show them in, so these send nothing (protocol 2 is unchanged).
+    async def send_status(self, status): pass
+    async def send_status_deleted(self, status_id): pass
+    async def send_pins(self, keys): pass
+
 # ---------- protocol 2: custom TCP text lines ----------
 # Format (every field escaped with tcp_codec, every message one line ending in \n):
 #   client -> server:  HELLO|name|last_id|password         log in, get every allowed message after last_id
@@ -71,6 +77,8 @@ class TCPClient:
 #                      MSG|client_id|to|text               private message to one user
 #                      GMSG|client_id|group_id|text        message to a group
 #                      GROUP|name|member|member|...        create a group (you are added automatically)
+#                      GADD|group_id|member|member|...     add people to a group (admin only)
+#                      GKICK|group_id|member               remove someone from a group (admin only; your own name = leave)
 #                      PING                                "I'm still here", sent every 3 s
 #   server -> client:  MSG|id|sender|to|group|client_id|text   a chat message
 #                      USERS|name|name|...                 everyone who ever joined
@@ -176,6 +184,22 @@ async def tcp_handler(reader, writer):
                     create_group(name, parts[1].strip(), [m for m in parts[2:] if m.strip()])
                     await push_groups()
  
+            elif cmd in ("GADD", "GKICK") and name and len(parts) >= 3 and parts[1].isdigit():
+                gid, who = int(parts[1]), [m.strip() for m in parts[2:] if m.strip()]
+                if cmd == "GKICK" and who == [name] and name in members_of(gid):
+                    remove_member(gid, name)                   # anyone may leave a group
+                elif not can_manage(name, gid):
+                    await client.write_line(["ERR", "only the group admin can do that"]); continue
+                elif cmd == "GADD":
+                    add_members(gid, [m for m in who if user_exists(m)])
+                else:
+                    for m in who:
+                        remove_member(gid, m)
+                await push_groups()
+                if cmd == "GKICK":
+                    for m in who:
+                        await push_pins(m)
+
             else:
                 # Unknown command, wrong number of fields, or a command before HELLO.
                 await client.write_line(["ERR", "bad command"])
@@ -210,7 +234,7 @@ async def main():
     http = ThreadingHTTPServer((HOST, HTTP_PORT), functools.partial(Handler, directory=CLIENT_DIR))
     threading.Thread(target=http.serve_forever, daemon=True).start()
     tcp = await asyncio.start_server(tcp_handler, HOST, TCP_PORT)
-    async with serve(ws_handler, HOST, WS_PORT,
+    async with serve(ws_handler, HOST, WS_PORT, max_size=WS_MAX_FRAME,
                      ping_interval=WS_PING_INTERVAL, ping_timeout=WS_PING_TIMEOUT,
                      close_timeout=WS_CLOSE_TIMEOUT):
         print(f"Web page: http://<laptop-ip>:{HTTP_PORT}   live stats: /stats.html")

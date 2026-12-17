@@ -19,6 +19,17 @@ if "pw_hash" not in cols:
     db.execute("ALTER TABLE users ADD COLUMN pw_hash TEXT")    # NULL = no password set yet
     db.execute("ALTER TABLE users ADD COLUMN salt TEXT")
 db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+# Avatars: one face per account (NULL = not chosen yet, shown as the default stick man).
+if "avatar" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}:
+    db.execute("ALTER TABLE users ADD COLUMN avatar TEXT")
+# Group admin: the creator. Groups made before this column existed have NULL, and then any member may manage them.
+if "admin" not in {r[1] for r in db.execute("PRAGMA table_info(groups)")}:
+    db.execute("ALTER TABLE groups ADD COLUMN admin TEXT")
+db.executescript("""
+CREATE TABLE IF NOT EXISTS statuses(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT, text TEXT, image TEXT, bg TEXT, ts REAL);
+CREATE TABLE IF NOT EXISTS pins(name TEXT, chat TEXT, ts REAL, PRIMARY KEY(name, chat));
+""")
 db.commit()
 
 
@@ -108,15 +119,100 @@ def all_users():
 def groups_for(name):
     """Groups this user belongs to, as a list of dicts."""
     rows = db.execute(
-        "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id=g.id "
+        "SELECT g.id, g.name, g.admin FROM groups g JOIN group_members m ON m.group_id=g.id "
         "WHERE m.name=? ORDER BY g.id", (name,)).fetchall()
-    return [dict(id=r[0], name=r[1], members=sorted(members_of(r[0]))) for r in rows]
+    return [dict(id=r[0], name=r[1], admin=r[2], members=sorted(members_of(r[0]))) for r in rows]
 
 def create_group(creator, group_name, members):
-    """Make a group; the creator is always a member. Returns the new group id."""
-    cur = db.execute("INSERT INTO groups(name) VALUES(?)", (group_name,))
+    """Make a group; the creator is always a member and its admin. Returns the new group id."""
+    cur = db.execute("INSERT INTO groups(name, admin) VALUES(?, ?)", (group_name, creator))
     gid = cur.lastrowid
     for m in set(members) | {creator}:
         db.execute("INSERT OR IGNORE INTO group_members(group_id,name) VALUES(?,?)", (gid, m))
     db.commit()
     return gid
+
+
+# ---------- managing group members after the group exists ----------
+def user_exists(name):
+    return db.execute("SELECT 1 FROM users WHERE name=?", (name,)).fetchone() is not None
+
+def can_manage(name, group_id):
+    """Only the admin may add or remove others. Old groups without an admin: any member may."""
+    row = db.execute("SELECT admin FROM groups WHERE id=?", (group_id,)).fetchone()
+    if row is None or name not in members_of(group_id):
+        return False
+    return row[0] is None or row[0] == name
+
+def add_members(group_id, names):
+    for n in names:
+        db.execute("INSERT OR IGNORE INTO group_members(group_id,name) VALUES(?,?)", (group_id, n))
+    db.commit()
+
+def remove_member(group_id, name):
+    """Take one person out. If the admin leaves, the next member (by name) becomes admin;
+    if nobody is left, the group's messages stay stored but no one can see them."""
+    db.execute("DELETE FROM group_members WHERE group_id=? AND name=?", (group_id, name))
+    db.execute("DELETE FROM pins WHERE name=? AND chat=?", (name, f"g:{group_id}"))   # can't keep a group pinned you're not in
+    left = sorted(members_of(group_id))
+    row = db.execute("SELECT admin FROM groups WHERE id=?", (group_id,)).fetchone()
+    if row and row[0] == name:
+        db.execute("UPDATE groups SET admin=? WHERE id=?", (left[0] if left else None, group_id))
+    db.commit()
+
+
+# ---------- avatars ----------
+AVATARS = ("stickman", "girl", "boy", "fish", "cat", "robot", "alien")
+
+def set_avatar(name, avatar):
+    db.execute("UPDATE users SET avatar=? WHERE name=?", (avatar, name))
+    db.commit()
+
+def avatars():
+    """{name: avatar} for everyone who has chosen one."""
+    return {r[0]: r[1] for r in db.execute("SELECT name, avatar FROM users WHERE avatar IS NOT NULL")}
+
+
+# ---------- status (like WhatsApp): a text and/or a photo, visible to everyone for 24 hours ----------
+STATUS_LIFETIME = 24 * 3600
+
+def _status_row(r):
+    return dict(id=r[0], owner=r[1], text=r[2] or "", image=r[3] or "", bg=r[4] or "", ts=r[5])
+
+def add_status(owner, text, image, bg):
+    ts = time.time()
+    cur = db.execute("INSERT INTO statuses(owner,text,image,bg,ts) VALUES(?,?,?,?,?)", (owner, text, image, bg, ts))
+    db.commit()
+    return _status_row((cur.lastrowid, owner, text, image, bg, ts))
+
+def active_statuses():
+    """Statuses from the last 24 hours, oldest first. Older ones are deleted here."""
+    cutoff = time.time() - STATUS_LIFETIME
+    db.execute("DELETE FROM statuses WHERE ts<?", (cutoff,))
+    db.commit()
+    return [_status_row(r) for r in db.execute(
+        "SELECT id,owner,text,image,bg,ts FROM statuses ORDER BY id")]
+
+def delete_status(owner, status_id):
+    """Delete one of your own statuses. Returns True if something was deleted."""
+    cur = db.execute("DELETE FROM statuses WHERE id=? AND owner=?", (status_id, owner))
+    db.commit()
+    return cur.rowcount > 0
+
+
+# ---------- pinned chats: at most MAX_PINS per user, kept on the server so every phone shows the same ----------
+MAX_PINS = 2
+
+def pins_for(name):
+    return [r[0] for r in db.execute("SELECT chat FROM pins WHERE name=? ORDER BY ts", (name,))]
+
+def set_pin(name, chat, pinned):
+    """Pin or unpin one chat key ("all", "u:Sara", "g:3"). Returns None, or the reason it was refused."""
+    if not pinned:
+        db.execute("DELETE FROM pins WHERE name=? AND chat=?", (name, chat))
+    elif chat not in pins_for(name):
+        if len(pins_for(name)) >= MAX_PINS:
+            return f"you can pin only {MAX_PINS} chats"
+        db.execute("INSERT INTO pins(name, chat, ts) VALUES(?,?,?)", (name, chat, time.time()))
+    db.commit()
+    return None

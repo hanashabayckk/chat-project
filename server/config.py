@@ -6,6 +6,11 @@ MAX_NAME = 20
 MAX_TEXT = 500
 MIN_PASSWORD = 4
 
+# Status photos travel inside one WebSocket frame as a data: URL. The page shrinks a photo to at most
+# 1080 px (usually 100-400 KB), so 2 MB is plenty; the frame limit is a little higher for the JSON around it.
+MAX_STATUS_IMAGE = 2_000_000
+WS_MAX_FRAME = 3_000_000
+
 # A TCP client that sends no line for this many seconds is treated as gone.
 # tcp_client.py sends PING every 3 s, so a live client is never cut off.
 TCP_IDLE_TIMEOUT = 10

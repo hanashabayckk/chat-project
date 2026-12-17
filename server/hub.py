@@ -1,11 +1,12 @@
 """Shared hub: connected clients, message routing and delivery. Used by both protocols.
 
 Every client object (TCPClient in server.py, WSClient in ws_protocol.py) has the same
-four methods: send_msg, send_users, send_groups and send_presence. So the code below
-never needs to know which protocol a client speaks.
+methods: send_msg, send_users, send_groups, send_presence, send_status, send_status_deleted
+and send_pins. So the code below never needs to know which protocol a client speaks.
+(The TCP client has no screen for statuses, avatars or pins, so its versions of those send nothing.)
 """
 import metrics
-from storage import save, members_of, all_users, groups_for
+from storage import save, members_of, all_users, groups_for, avatars, pins_for
 
 clients = set()        # everyone connected right now (after HELLO / hello)
 
@@ -69,9 +70,9 @@ def online_via():
 
 async def push_users():
     """Tell every client who has ever joined."""
-    names = all_users()
+    names, faces = all_users(), avatars()
     for c in list(clients):
-        await _safe(c, c.send_users(names))
+        await _safe(c, c.send_users(names, faces))
 
 
 async def push_groups():
@@ -85,6 +86,25 @@ async def push_presence():
     names, via = online_names(), online_via()
     for c in list(clients):
         await _safe(c, c.send_presence(names, via))
+
+
+async def push_status(status):
+    """A new status: everyone who is online sees it at once (statuses are public, like the room)."""
+    for c in list(clients):
+        await _safe(c, c.send_status(status))
+
+
+async def push_status_deleted(status_id):
+    for c in list(clients):
+        await _safe(c, c.send_status_deleted(status_id))
+
+
+async def push_pins(name):
+    """Pins belong to one user: update every device that user is logged in on."""
+    keys = pins_for(name)
+    for c in list(clients):
+        if c.name == name:
+            await _safe(c, c.send_pins(keys))
 
 
 async def leave(client):
