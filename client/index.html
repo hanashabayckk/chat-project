@@ -5,7 +5,8 @@
 <!-- Use the phone's real width; viewport-fit=cover fills notch iPhones. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101418">
-<title>LAN Chat</title>
+<title>ChitChat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 41 41%22%3E%3Cstyle%3E.b1{fill:#ffb547}.b2{fill:#1a1d23;stroke:#fff;stroke-width:2.5}.d{fill:#fff}%3C/style%3E%3Cpath class=%22b1%22 d=%22M9 4h17a7 7 0 017 7v8a7 7 0 01-7 7h-8l-7 6v-6H9a7 7 0 01-7-7v-8a7 7 0 017-7z%22/%3E%3Cpath class=%22b2%22 d=%22M19 13h13a7 7 0 017 7v7a7 7 0 01-7 7h-1v5.5L25 34h-6a7 7 0 01-7-7v-7a7 7 0 017-7z%22/%3E%3Ccircle class=%22d%22 cx=%2220%22 cy=%2223.5%22 r=%221.9%22/%3E%3Ccircle class=%22d%22 cx=%2225.5%22 cy=%2223.5%22 r=%221.9%22/%3E%3Ccircle class=%22d%22 cx=%2231%22 cy=%2223.5%22 r=%221.9%22/%3E%3C/svg%3E">
 <style>
   /* ---------- themes: each one only swaps these variables ----------
      data-theme = dark | light | forest | sea (picked in the menu, saved on this phone)
@@ -17,29 +18,35 @@
     --ink:#eef1f4; --muted:#8c97a4; --accent:#ffb547; --on-accent:#1a1205;
     --mine:#ffb547; --on-mine:#1a1205; --theirs:#1f262e;
     --ok:#3ccf8e; --bad:#ff6b6b; --shadow:0 10px 30px rgba(0,0,0,.45);
-    --chat-bg:transparent; --radius:18px;
+    --chat-bg:transparent; --radius:18px; --brand:#ffb547;   /* --brand: the logo colour */
   }
   :root[data-theme=light] {
     --bg:#f4f2ed; --panel:#ffffff; --raised:#efece5; --line:#e2ddd2;
     --ink:#1a1d23; --muted:#6c7079; --accent:#1a1d23; --on-accent:#ffffff;
     --mine:#1a1d23; --on-mine:#ffffff; --theirs:#ffffff;
-    --ok:#1f9d63; --bad:#d64545; --shadow:0 10px 30px rgba(40,30,10,.15);
+    --ok:#1f9d63; --bad:#d64545; --shadow:0 10px 30px rgba(40,30,10,.15); --brand:#f29d1b;
   }
   :root[data-theme=forest] {
     --bg:#0e1912; --panel:#13221a; --raised:#1b3024; --line:#284330;
     --ink:#e7f4ea; --muted:#8fb09a; --accent:#7fdc8f; --on-accent:#08230f;
     --mine:linear-gradient(135deg,#2e9a57,#8bdc72); --on-mine:#06210e; --theirs:#1b3024;
-    --ok:#7fdc8f; --bad:#ff7b72; --shadow:0 10px 30px rgba(0,0,0,.5);
-    --chat-bg:radial-gradient(circle at 15% 10%,rgba(127,220,143,.10),transparent 45%),
-              radial-gradient(circle at 85% 90%,rgba(46,154,87,.14),transparent 50%);
+    --ok:#7fdc8f; --bad:#ff7b72; --shadow:0 10px 30px rgba(0,0,0,.5); --brand:#7fdc8f;
+    /* pine trees along the bottom (two rows for depth) and a few fireflies, kept very faint */
+    --chat-bg:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22560%22 height=%22190%22 viewBox=%220 0 560 190%22%3E%3Cdefs%3E%3Cpath id=%22t%22 d=%22M0-100L14-76H8L22-52H13L28-24H4V0H-4V-24H-28L-13-52H-22L-8-76H-14Z%22/%3E%3C/defs%3E%3Cg fill=%22%237fdc8f%22 fill-opacity=%220.055%22%3E%3Cuse href=%22%23t%22 transform=%22translate%2840 190%29 scale%281.5%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28130 190%29 scale%281.15%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28205 190%29 scale%281.75%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28300 190%29 scale%281.3%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28390 190%29 scale%281.6%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28480 190%29 scale%281.2%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28540 190%29 scale%281.45%29%22/%3E%3C/g%3E%3C/svg%3E") left bottom / 560px 190px repeat-x,
+              url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22420%22 height=%22150%22 viewBox=%220 0 420 150%22%3E%3Cdefs%3E%3Cpath id=%22t%22 d=%22M0-100L14-76H8L22-52H13L28-24H4V0H-4V-24H-28L-13-52H-22L-8-76H-14Z%22/%3E%3C/defs%3E%3Cg fill=%22%237fdc8f%22 fill-opacity=%220.038%22%3E%3Cuse href=%22%23t%22 transform=%22translate%2825 150%29 scale%280.8%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%2870 150%29 scale%281.2%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28118 150%29 scale%280.7%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28170 150%29 scale%281.05%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28215 150%29 scale%280.85%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28262 150%29 scale%281.35%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28318 150%29 scale%280.75%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28365 150%29 scale%281.1%29%22/%3E%3Cuse href=%22%23t%22 transform=%22translate%28405 150%29 scale%280.9%29%22/%3E%3C/g%3E%3C/svg%3E") left 60px bottom / 420px 150px repeat-x,
+              url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22260%22%3E%3Ccircle cx=%2240%22 cy=%2240%22 r=%221.6%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3Ccircle cx=%22180%22 cy=%2222%22 r=%221.2%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3Ccircle cx=%22250%22 cy=%22110%22 r=%221.8%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3Ccircle cx=%2290%22 cy=%22160%22 r=%221.3%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3Ccircle cx=%22210%22 cy=%22215%22 r=%221.1%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3Ccircle cx=%2220%22 cy=%22230%22 r=%221.5%22 fill=%22%23c9f7a8%22 fill-opacity=%22.10%22/%3E%3C/svg%3E") 0 0 / 300px 260px,
+              radial-gradient(circle at 15% 10%,rgba(127,220,143,.08),transparent 45%);
   }
   :root[data-theme=sea] {
     --bg:#06182a; --panel:#0a2236; --raised:#0f2f4a; --line:#1a405f;
     --ink:#e4f3ff; --muted:#88a9c4; --accent:#45d3e6; --on-accent:#032333;
     --mine:linear-gradient(135deg,#2a8fe0,#45d3e6); --on-mine:#03203a; --theirs:#0f2f4a;
-    --ok:#4fe3c1; --bad:#ff7b8a; --shadow:0 10px 30px rgba(0,0,0,.5);
-    --chat-bg:radial-gradient(circle at 80% 0%,rgba(69,211,230,.12),transparent 50%),
-              radial-gradient(circle at 10% 100%,rgba(42,143,224,.16),transparent 55%);
+    --ok:#4fe3c1; --bad:#ff7b8a; --shadow:0 10px 30px rgba(0,0,0,.5); --brand:#45d3e6;
+    /* soft waves at the bottom, faint wave lines everywhere and a few bubbles */
+    --chat-bg:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22320%22 height=%22140%22 viewBox=%220 0 320 140%22%3E%3Cpath d=%22M0 40q40-30 80 0t80 0 80 0 80 0V140H0Z%22 fill=%22%232a8fe0%22 fill-opacity=%22.06%22/%3E%3Cpath d=%22M0 80q40-26 80 0t80 0 80 0 80 0V140H0Z%22 fill=%22%2345d3e6%22 fill-opacity=%22.06%22/%3E%3Cpath d=%22M0 112q40-20 80 0t80 0 80 0 80 0V140H0Z%22 fill=%22%2345d3e6%22 fill-opacity=%22.05%22/%3E%3C/svg%3E") left bottom / 320px 140px repeat-x,
+              url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22280%22 height=%22300%22%3E%3Ccircle cx=%2250%22 cy=%22250%22 r=%226%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3Ccircle cx=%2262%22 cy=%22225%22 r=%223.5%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3Ccircle cx=%2256%22 cy=%22205%22 r=%222%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3Ccircle cx=%22220%22 cy=%22140%22 r=%225%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3Ccircle cx=%22230%22 cy=%22118%22 r=%222.6%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3Ccircle cx=%22150%22 cy=%2240%22 r=%223%22 fill=%22none%22 stroke=%22%23bff4ff%22 stroke-opacity=%22.10%22 stroke-width=%221.5%22/%3E%3C/svg%3E") 0 0 / 280px 300px,
+              url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22240%22 height=%22120%22 viewBox=%220 0 240 120%22%3E%3Cg fill=%22none%22 stroke=%22%2345d3e6%22 stroke-opacity=%22.07%22 stroke-width=%222%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M0 20q15-10 30 0t30 0 30 0 30 0%22/%3E%3Cpath d=%22M120 70q15-10 30 0t30 0 30 0 30 0%22/%3E%3Cpath d=%22M30 105q15-10 30 0t30 0%22/%3E%3C/g%3E%3C/svg%3E") 0 0 / 240px 120px,
+              radial-gradient(circle at 80% 0%,rgba(69,211,230,.10),transparent 50%);
   }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
@@ -72,14 +79,62 @@
                   background:var(--ok); border:3px solid var(--panel); }
 
   /* ---------- login ---------- */
-  #login { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:24px; background:var(--bg); }
-  .auth { width:min(380px,100%); display:grid; gap:14px; }
-  .logo { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.02em; }
-  .logo i { width:28px; height:28px; border-radius:9px 9px 9px 3px; background:var(--accent); display:inline-block; position:relative; }
-  .logo i::after { content:""; position:absolute; right:-9px; bottom:-7px; width:18px; height:18px; border-radius:7px 7px 2px 7px;
-                   background:var(--ink); opacity:.85; }
-  .auth h1 { margin:18px 0 0; font-size:34px; line-height:1.1; letter-spacing:-.02em; }
-  .auth p { margin:0 0 6px; }
+  /* ChitChat logo: two speech bubbles, the front one "typing" */
+  svg.mark { width:40px; height:40px; stroke:none; flex:none; }
+  svg.mark .b1 { fill:var(--brand); }
+  .top svg.mark { width:34px; height:34px; }
+  svg.mark .b2 { fill:var(--ink); stroke:var(--bg); stroke-width:2.5; }
+  svg.mark .d { fill:var(--bg); }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:24px; letter-spacing:-.03em; }
+  .brand b { color:var(--brand); }
+
+  /* ---------- login / sign up: a picture of the app on one side, the form on the other ---------- */
+  #login { position:fixed; inset:0; z-index:20; display:grid; grid-template-columns:1.1fr 1fr; background:var(--bg); overflow:auto; }
+  .hero { position:relative; overflow:hidden; padding:44px; display:flex; flex-direction:column; gap:26px;
+          background:var(--chat-bg), linear-gradient(160deg, color-mix(in srgb, var(--brand) 22%, var(--bg)), var(--bg) 75%); }
+  .hero h1 { margin:auto 0 0; font-size:clamp(34px,4.2vw,52px); line-height:1.04; letter-spacing:-.035em; max-width:12ch; }
+  .hero h1 em { font-style:normal; color:var(--brand); }
+  .hero p { margin:0; color:var(--muted); font-size:17px; max-width:34ch; }
+  .demo { display:grid; gap:10px; max-width:360px; margin-bottom:auto; }
+  .demo .stories { display:flex; gap:10px; margin-bottom:6px; }
+  .demo .stories span { width:46px; height:46px; border-radius:50%; padding:2.5px; background:conic-gradient(from 200deg, var(--brand), #ff5f8f, var(--brand)); }
+  .demo .stories img { width:100%; height:100%; border-radius:50%; border:2.5px solid var(--bg); display:block; }
+  .demo .r { display:flex; align-items:flex-end; gap:8px; }
+  .demo .r img { width:30px; height:30px; border-radius:50%; flex:none; }
+  .demo .r.me { justify-content:flex-end; }
+  .demo .bb { padding:9px 14px; border-radius:18px 18px 18px 6px; background:var(--theirs); box-shadow:var(--shadow); font-size:15px; }
+  .demo .me .bb { background:var(--mine); color:var(--on-mine); border-radius:18px 18px 6px 18px; }
+  .demo .typing { display:inline-flex; gap:4px; padding:13px 14px; }
+  .demo .typing i { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  @media (prefers-reduced-motion:no-preference) {
+    .demo .r { animation:rise .5s ease-out backwards; }
+    .demo .r:nth-child(3) { animation-delay:.15s; } .demo .r:nth-child(4) { animation-delay:.3s; } .demo .r:nth-child(5) { animation-delay:.45s; }
+    @keyframes rise { from { opacity:0; transform:translateY(10px); } }
+    .demo .typing i { animation:blink 1.2s infinite; } .demo .typing i:nth-child(2) { animation-delay:.2s; } .demo .typing i:nth-child(3) { animation-delay:.4s; }
+    @keyframes blink { 50% { opacity:.25; } }
+  }
+  .formside { display:grid; place-items:center; padding:32px 24px; }
+  .auth { width:min(380px,100%); display:grid; gap:12px; }
+  .auth h2 { margin:0; font-size:28px; letter-spacing:-.02em; }
+  .auth .lead { margin:0 0 8px; color:var(--muted); }
+  .inp { position:relative; }
+  .inp > svg { position:absolute; left:14px; top:50%; translate:0 -50%; width:19px; height:19px; color:var(--muted); pointer-events:none; }
+  .inp .field { padding-left:44px; height:52px; }
+  .inp .eye { position:absolute; right:6px; top:50%; translate:0 -50%; width:40px; height:40px; border-radius:10px; display:grid; place-items:center; color:var(--muted); }
+  .inp .eye:hover { background:var(--panel); }
+  .inp:has(.eye) .field { padding-right:50px; }
+  .auth .btn.accent { height:52px; font-size:16px; box-shadow:0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .note { font-size:13px; color:var(--muted); text-align:center; margin:4px 0 0; }
+  .note svg { width:14px; height:14px; vertical-align:-2px; }
+  @media (max-width:760px) {
+    #login { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+    .hero { padding:22px 22px 30px; padding-top:calc(22px + env(safe-area-inset-top,0px)); gap:16px; }
+    .hero h1 { margin:6px 0 0; font-size:32px; }
+    .hero p, .demo .r:nth-child(n+4) { display:none; }
+    .demo { margin:0; }
+    .formside { place-items:start center; padding:0 18px 24px; margin-top:-16px; }
+    .auth { background:var(--panel); border-radius:24px; padding:22px 18px; box-shadow:var(--shadow); position:relative; }
+  }
   .err { color:var(--bad); font-size:14px; margin:0; min-height:1em; }
 
   /* ---------- layout: list on the left, chat on the right; one at a time on phones ---------- */
@@ -143,7 +198,8 @@
   .ctitle span { font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ctitle span.on { color:var(--ok); }
   #placeholder { margin:auto; text-align:center; color:var(--muted); padding:24px; }
-  #placeholder .logo { justify-content:center; margin-bottom:14px; color:var(--ink); }
+  #placeholder .brand { justify-content:center; margin-bottom:14px; color:var(--ink); }
+  #placeholder svg.mark { width:52px; height:52px; }
 
   #logs { flex:1; min-height:0; display:flex; position:relative; background:var(--chat-bg); }
   .log { flex:1; overflow-y:auto; padding:16px 14px 10px; display:flex; flex-direction:column; gap:3px; }
@@ -274,25 +330,43 @@
 
 <!-- ===== login ===== -->
 <div id="login">
-  <form class="auth" id="loginForm">
-    <div class="logo"><i></i><span>LAN&nbsp;Chat</span></div>
-    <h1>Chat with everyone on this Wi-Fi.</h1>
-    <p class="muted">Log in on any phone and your whole history comes with you.</p>
-    <div class="seg" role="tablist">
-      <button type="button" role="tab" id="tLogin" aria-selected="true">Log in</button>
-      <button type="button" role="tab" id="tRegister" aria-selected="false">Create account</button>
+  <section class="hero" aria-hidden="true">
+    <div class="brand"><svg class="mark" viewBox="0 0 41 41" aria-hidden="true"><path class="b1" d="M9 4h17a7 7 0 017 7v8a7 7 0 01-7 7h-8l-7 6v-6H9a7 7 0 01-7-7v-8a7 7 0 017-7z"/><path class="b2" d="M19 13h13a7 7 0 017 7v7a7 7 0 01-7 7h-1v5.5L25 34h-6a7 7 0 01-7-7v-7a7 7 0 017-7z"/><circle class="d" cx="20" cy="23.5" r="1.9"/><circle class="d" cx="25.5" cy="23.5" r="1.9"/><circle class="d" cx="31" cy="23.5" r="1.9"/></svg><span>Chit<b>Chat</b></span></div>
+    <h1>Say hi to <em>everyone</em> on your Wi-Fi.</h1>
+    <p>Private chats, groups and statuses. Log in on any phone and your whole history comes with you.</p>
+    <div class="demo">
+      <div class="stories"><span><img data-demo="girl" alt=""></span><span><img data-demo="cat" alt=""></span><span><img data-demo="robot" alt=""></span><span><img data-demo="fish" alt=""></span></div>
+      <div class="r"><img data-demo="girl" alt=""><span class="bb">Meeting at 3? ☕</span></div>
+      <div class="r me"><span class="bb">Works for me 👍</span></div>
+      <div class="r"><img data-demo="cat" alt=""><span class="bb">I'll bring snacks 🍪</span></div>
+      <div class="r"><img data-demo="robot" alt=""><span class="bb typing"><i></i><i></i><i></i></span></div>
     </div>
-    <input id="nameIn" class="field" maxlength="20" placeholder="Username, e.g. alia" autocomplete="username" autocapitalize="off" spellcheck="false">
-    <input id="pwIn" class="field" type="password" placeholder="Password" autocomplete="current-password">
-    <p class="err" id="nameErr"></p>
-    <button class="btn accent" id="nameGo">Log in</button>
-  </form>
+  </section>
+  <div class="formside">
+    <form class="auth" id="loginForm">
+      <h2 id="authTitle">Welcome back</h2>
+      <p class="lead" id="authLead">Log in to pick up where you left off.</p>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" id="tLogin" aria-selected="true">Log in</button>
+        <button type="button" role="tab" id="tRegister" aria-selected="false">Create account</button>
+      </div>
+      <label class="inp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg>
+        <input id="nameIn" class="field" maxlength="20" placeholder="Username, e.g. alia" aria-label="Username" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <label class="inp"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg>
+        <input id="pwIn" class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+        <button type="button" class="eye" id="pwEye" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
+      <p class="err" id="nameErr"></p>
+      <button class="btn accent" id="nameGo">Log in</button>
+      <p class="note"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg> Passwords are stored only as salted hashes.</p>
+    </form>
+  </div>
 </div>
 
 <div id="app">
   <!-- ===== chat list ===== -->
   <aside id="list">
     <div class="top">
+      <svg class="mark" viewBox="0 0 41 41" aria-hidden="true"><path class="b1" d="M9 4h17a7 7 0 017 7v8a7 7 0 01-7 7h-8l-7 6v-6H9a7 7 0 01-7-7v-8a7 7 0 017-7z"/><path class="b2" d="M19 13h13a7 7 0 017 7v7a7 7 0 01-7 7h-1v5.5L25 34h-6a7 7 0 01-7-7v-7a7 7 0 017-7z"/><circle class="d" cx="20" cy="23.5" r="1.9"/><circle class="d" cx="25.5" cy="23.5" r="1.9"/><circle class="d" cx="31" cy="23.5" r="1.9"/></svg>
       <h1>Chats</h1>
       <button class="icon" id="menuBtn" aria-label="Menu"><span id="meAv" class="av sm"></span></button>
     </div>
@@ -328,7 +402,7 @@
       <button class="icon" id="pinBtn" aria-label="Pin chat" aria-pressed="false" title="Pin chat (up to 2)"><svg viewBox="0 0 24 24"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg></button>
       <button class="icon" id="infoBtn" aria-label="Group members" title="Group members" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6.5 6.5 0 013.5 6"/></svg></button>
     </header>
-    <div id="placeholder"><div class="logo"><i></i></div>Pick a chat on the left, or tap + to start one.</div>
+    <div id="placeholder"><div class="brand"><svg class="mark" viewBox="0 0 41 41" aria-hidden="true"><path class="b1" d="M9 4h17a7 7 0 017 7v8a7 7 0 01-7 7h-8l-7 6v-6H9a7 7 0 01-7-7v-8a7 7 0 017-7z"/><path class="b2" d="M19 13h13a7 7 0 017 7v7a7 7 0 01-7 7h-1v5.5L25 34h-6a7 7 0 01-7-7v-7a7 7 0 017-7z"/><circle class="d" cx="20" cy="23.5" r="1.9"/><circle class="d" cx="25.5" cy="23.5" r="1.9"/><circle class="d" cx="31" cy="23.5" r="1.9"/></svg><span>Chit<b>Chat</b></span></div>Pick a chat on the left, or tap + to start one.</div>
     <div id="logs" aria-live="polite" hidden><button id="jump" hidden></button></div>
     <div class="bar" id="bar" hidden>
       <div class="box">
@@ -498,35 +572,37 @@ const pending = [];                 // {cid, text, key, target, ts, el, sentAt}
 const rtts = [];                    // round trips in ms
 const chats = new Map();            // key -> {key, title, target, log, unread, last, lastDay, members, lastSender}
 let readUpTo = {};                  // key -> highest id the user has seen in that chat (saved, so reloads don't show old messages as new)
-let faces = {}, facesLoaded = false; // name -> avatar id (from the server's "users"); no entry = the default stick man
+let faces = {}, facesLoaded = false; // name -> avatar id (from the server's "users"); no entry = the default (Chatty)
 let pins = [];                      // pinned chat keys, in pin order (kept on the server, at most MAX_PINS)
 const MAX_PINS = 2;
 const statuses = new Map();         // status id -> {id, owner, text, image, bg, ts}
 let statusSeen = new Set();         // status ids this user has already watched (saved on this phone)
 
-// ---------- avatars: 7 faces drawn as small SVG pictures ----------
+// ---------- avatars: 7 faces drawn as small SVG pictures (Chatty, the speech bubble, is the default) ----------
 // Shown with <img src="data:image/svg+xml,..."> so no markup is ever injected into the page.
 const FACE_SVG = {
-  stickman: `<rect width="64" height="64" fill="#fff1b8"/><circle cx="32" cy="34" r="20" fill="#fff" stroke="#222" stroke-width="3"/>
-    <path d="M30 14q1-7 7-6" fill="none" stroke="#222" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M20 24l8-3M36 23h8" stroke="#222" stroke-width="2.5" stroke-linecap="round"/>
-    <circle cx="25" cy="30" r="2.6" fill="#222"/><circle cx="40" cy="30" r="2.6" fill="#222"/>
-    <path d="M22 39q10 10 20 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>
-    <path d="M31 44q3 6 7 0" fill="#ff7a8a" stroke="#222" stroke-width="2" stroke-linejoin="round"/>`,
-  girl: `<rect width="64" height="64" fill="#ffd3e1"/><path d="M12 38c0-17 9-26 20-26s20 9 20 26v26H12z" fill="#5a3825"/>
-    <ellipse cx="32" cy="36" rx="15" ry="16" fill="#f7cba4"/>
-    <path d="M17 33c2-11 8-16 15-16s13 5 15 16c-5-6-10-8-15-8s-10 2-15 8z" fill="#5a3825"/>
-    <circle cx="44" cy="15" r="4.5" fill="#ff4f7b"/><circle cx="51" cy="19" r="4.5" fill="#ff4f7b"/><circle cx="47.5" cy="17" r="2.2" fill="#c9184a"/>
-    <circle cx="26" cy="37" r="2.4" fill="#2b1d14"/><circle cx="38" cy="37" r="2.4" fill="#2b1d14"/>
-    <path d="M23.5 34.5l-2-2M40.5 34.5l2-2" stroke="#2b1d14" stroke-width="1.6" stroke-linecap="round"/>
-    <circle cx="22.5" cy="42" r="2.6" fill="#ff8fa8" opacity=".7"/><circle cx="41.5" cy="42" r="2.6" fill="#ff8fa8" opacity=".7"/>
-    <path d="M28 45q4 3 8 0" fill="none" stroke="#c2475f" stroke-width="2" stroke-linecap="round"/>`,
-  boy: `<rect width="64" height="64" fill="#cfe5ff"/><circle cx="17" cy="37" r="4" fill="#e9b48a"/><circle cx="47" cy="37" r="4" fill="#e9b48a"/>
-    <ellipse cx="32" cy="37" rx="15" ry="16" fill="#f0bf94"/>
-    <path d="M17 33c-1-12 6-19 15-19s17 6 15 19c-3-5-7-8-12-7-4-3-11-2-18 7z" fill="#3b2a20"/>
-    <path d="M23 32h6M35 32h6" stroke="#3b2a20" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="26" cy="37" r="2.4" fill="#22170f"/><circle cx="38" cy="37" r="2.4" fill="#22170f"/>
-    <path d="M27 44q5 4 10 0" fill="none" stroke="#8a3b2a" stroke-width="2.2" stroke-linecap="round"/>`,
+  bubble: `<rect width="64" height="64" fill="#e6e1ff"/>
+    <path d="M20 13h24a10 10 0 0110 10v13a10 10 0 01-10 10H30l-9 7v-7.4A10 10 0 0110 36V23a10 10 0 0110-10z" fill="#7c6cf0"/>
+    <ellipse cx="25" cy="28.5" rx="3" ry="3.6" fill="#fff"/><ellipse cx="39" cy="28.5" rx="3" ry="3.6" fill="#fff"/>
+    <circle cx="25.6" cy="29.3" r="1.8" fill="#231b5c"/><circle cx="39.6" cy="29.3" r="1.8" fill="#231b5c"/>
+    <ellipse cx="19.5" cy="35" rx="2.8" ry="1.8" fill="#ff9fc4" opacity=".75"/><ellipse cx="44.5" cy="35" rx="2.8" ry="1.8" fill="#ff9fc4" opacity=".75"/>
+    <path d="M28 35.5q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
+  girl: `<rect width="64" height="64" fill="#ffe1ea"/>
+    <path d="M12 38c0-15 9-23.5 20-23.5S52 23 52 38v18c0 4-3 8-8 8H20c-5 0-8-4-8-8z" fill="#6b3f2a"/>
+    <circle cx="32" cy="38" r="15.5" fill="#ffd8b5"/>
+    <path d="M16.5 35c1-9.5 7.5-15.5 15.5-15.5S46.5 25.5 47.5 35c-4.5-4.5-9.5-7-15.5-7S21 30.5 16.5 35z" fill="#6b3f2a"/>
+    <path d="M45 22l-6-4v8zM45 22l6-4v8z" fill="#ff6b9a"/><circle cx="45" cy="22" r="2" fill="#e0457b"/>
+    <ellipse cx="26" cy="39" rx="2.5" ry="3" fill="#3a2418"/><ellipse cx="38" cy="39" rx="2.5" ry="3" fill="#3a2418"/>
+    <circle cx="26.9" cy="38" r=".9" fill="#fff"/><circle cx="38.9" cy="38" r=".9" fill="#fff"/>
+    <ellipse cx="21.5" cy="44" rx="2.8" ry="1.8" fill="#ff9fb4" opacity=".7"/><ellipse cx="42.5" cy="44" rx="2.8" ry="1.8" fill="#ff9fb4" opacity=".7"/>
+    <path d="M29 45.5q3 2.6 6 0" fill="none" stroke="#c2475f" stroke-width="1.8" stroke-linecap="round"/>`,
+  boy: `<rect width="64" height="64" fill="#cfe5ff"/><circle cx="16.5" cy="39" r="3.8" fill="#f2c39c"/><circle cx="47.5" cy="39" r="3.8" fill="#f2c39c"/>
+    <circle cx="32" cy="38" r="16" fill="#ffd2ab"/>
+    <path d="M16.5 36c-1.5-12 6-19.5 15.5-19.5S49 23 47.5 36c-2.5-5-6-7.5-10-7-3.5-3.5-11-3-21 7z" fill="#3b2a20"/>
+    <ellipse cx="26" cy="39.5" rx="2.5" ry="3" fill="#22170f"/><ellipse cx="38" cy="39.5" rx="2.5" ry="3" fill="#22170f"/>
+    <circle cx="26.9" cy="38.5" r=".9" fill="#fff"/><circle cx="38.9" cy="38.5" r=".9" fill="#fff"/>
+    <ellipse cx="21.5" cy="44.5" rx="2.6" ry="1.6" fill="#ff9f8a" opacity=".55"/><ellipse cx="42.5" cy="44.5" rx="2.6" ry="1.6" fill="#ff9f8a" opacity=".55"/>
+    <path d="M28 46q4 3.2 8 0" fill="none" stroke="#8a3b2a" stroke-width="2" stroke-linecap="round"/>`,
   fish: `<rect width="64" height="64" fill="#bfeefe"/><path d="M24 20q8-11 19-3z" fill="#ff7f11"/>
     <ellipse cx="34" cy="35" rx="21" ry="17" fill="#ff9f43"/>
     <path d="M22 25q-5 10 0 20" fill="none" stroke="#e0701a" stroke-width="2.5" stroke-linecap="round"/>
@@ -553,8 +629,8 @@ const FACE_SVG = {
     <circle cx="21" cy="30" r="1.5" fill="#fff"/><circle cx="39" cy="30" r="1.5" fill="#fff"/>
     <path d="M29 46q3 2 6 0" fill="none" stroke="#245c24" stroke-width="2" stroke-linecap="round"/>`,
 };
-const FACE_LABEL = { stickman: "Stick man", girl: "Girl", boy: "Boy", fish: "Fish", cat: "Cat", robot: "Robot", alien: "Alien" };
-const faceOf = (n) => FACE_SVG[faces[n]] ? faces[n] : "stickman";
+const FACE_LABEL = { bubble: "Chatty", girl: "Girl", boy: "Boy", fish: "Fish", cat: "Cat", robot: "Robot", alien: "Alien" };
+const faceOf = (n) => FACE_SVG[faces[n]] ? faces[n] : "bubble";     // no choice yet = Chatty, the default
 const faceURL = (id) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${FACE_SVG[id]}</svg>`);
 function faceImg(name) { const i = mk("img"); i.src = faceURL(faceOf(name)); i.alt = ""; return i; }
 
@@ -862,12 +938,12 @@ $("gsLeave").onclick = () => {
 $("pinBtn").onclick = () => current && togglePin(current);
 
 // ---------- avatars ----------
-let faceChoice = "stickman";
+let faceChoice = "bubble";
 function openFaces(required) {
   faceChoice = faceOf(user);
   $("faces").replaceChildren(...Object.keys(FACE_SVG).map((id) => {
     const b = mk("button"), img = mk("img"); img.src = faceURL(id); img.alt = "";
-    b.type = "button"; b.setAttribute("aria-pressed", id === faceChoice); b.append(img, FACE_LABEL[id] + (id === "stickman" ? " (default)" : ""));
+    b.type = "button"; b.setAttribute("aria-pressed", id === faceChoice); b.append(img, FACE_LABEL[id] + (id === "bubble" ? " (default)" : ""));
     b.onclick = () => { faceChoice = id; $("faces").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
     return b;
   }));
@@ -1246,6 +1322,8 @@ function start(name, how) {
 let registering = false;
 function authTab(reg) {
   registering = reg;
+  $("authTitle").textContent = reg ? "Join ChitChat" : "Welcome back";
+  $("authLead").textContent = reg ? "Pick a username and password. You'll choose your avatar next." : "Log in to pick up where you left off.";
   $("tLogin").setAttribute("aria-selected", !reg); $("tRegister").setAttribute("aria-selected", reg);
   $("nameGo").textContent = reg ? "Create account" : "Log in";
   $("pwIn").placeholder = reg ? "Password (at least 4 characters)" : "Password";
@@ -1253,6 +1331,13 @@ function authTab(reg) {
   $("nameErr").textContent = "";
 }
 $("tLogin").onclick = () => authTab(false);
+$("pwEye").onclick = () => {
+  const show = $("pwIn").type === "password";
+  $("pwIn").type = show ? "text" : "password";
+  $("pwEye").setAttribute("aria-label", show ? "Hide password" : "Show password");
+  $("pwEye").style.color = show ? "var(--accent)" : "";
+};
+document.querySelectorAll("img[data-demo]").forEach((i) => { i.src = faceURL(i.dataset.demo); });   // faces in the login picture
 $("tRegister").onclick = () => authTab(true);
 
 $("loginForm").onsubmit = (e) => {

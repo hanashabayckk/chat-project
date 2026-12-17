@@ -19,7 +19,7 @@ if "pw_hash" not in cols:
     db.execute("ALTER TABLE users ADD COLUMN pw_hash TEXT")    # NULL = no password set yet
     db.execute("ALTER TABLE users ADD COLUMN salt TEXT")
 db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
-# Avatars: one face per account (NULL = not chosen yet, shown as the default stick man).
+# Avatars: one face per account (NULL = not chosen yet, shown as the default, Chatty).
 if "avatar" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}:
     db.execute("ALTER TABLE users ADD COLUMN avatar TEXT")
 # Group admin: the creator. Groups made before this column existed have NULL, and then any member may manage them.
@@ -162,7 +162,10 @@ def remove_member(group_id, name):
 
 
 # ---------- avatars ----------
-AVATARS = ("stickman", "girl", "boy", "fish", "cat", "robot", "alien")
+AVATARS = ("bubble", "girl", "boy", "fish", "cat", "robot", "alien")      # bubble = "Chatty", the default
+# The first default was a stick man; anyone who picked it gets Chatty instead.
+db.execute("UPDATE users SET avatar='bubble' WHERE avatar='stickman'")
+db.commit()
 
 def set_avatar(name, avatar):
     db.execute("UPDATE users SET avatar=? WHERE name=?", (avatar, name))

@@ -1,4 +1,4 @@
-# Real-Time Client-Server Messaging System
+# ChitChat: Real-Time Client-Server Messaging System
 
 CSEN 503 course project (Winter 2026). One laptop runs the server; each team member's phone connects as a client over the same Wi-Fi network and chats in real time.
 
@@ -15,8 +15,8 @@ CSEN 503 course project (Winter 2026). One laptop runs the server; each team mem
 - **Edit groups after creating them:** tap a group's members icon (or its name) to see who is in it. The group's creator is its admin and can add or remove people; anyone can leave. Removed people lose the chat at once. Groups made before this feature have no admin, so any member can manage them. TCP: `GADD|group_id|name|...` and `GKICK|group_id|name`.
 - **Status (like WhatsApp):** the Status row at the top of the chat list. Post a text on a coloured background, or a photo with an optional caption (the page shrinks photos to 1080 px). Everyone with an account sees it for 24 hours, then it disappears. Unwatched statuses have a coloured ring; tap the right side for the next one, the left for the previous one; you can delete your own.
 - **Pinned chats (at most 2):** the pin button in a chat's header (or right-click / long-press a chat on Android) pins it to the top of the list. A third pin is refused with a message. Pins are stored on the server, so they follow you to any phone.
-- **Themes:** Menu → Theme: Light, Dark, Forest and Sea. The choice is remembered on each phone.
-- **Avatars:** every account picks a face (Girl, Boy, Fish, Cat, Robot, Alien, or the default Stick man). A new account, or an old one that never picked, is asked right after logging in. Change it any time from Menu → My avatar.
+- **Themes:** Menu → Theme: Light, Dark, Forest (faint pine trees behind the chat) and Sea (faint waves and bubbles). The choice is remembered on each phone.
+- **Avatars:** every account picks a face (Girl, Boy, Fish, Cat, Robot, Alien, or the default, Chatty the speech bubble). A new account, or an old one that never picked, is asked right after logging in. Change it any time from Menu → My avatar.
 - **Live metrics** at `/stats.html` (connections per protocol, messages, messages per second with a 60-second chart, bytes, uptime). Raw JSON at `/stats`.
 
 ## Ports
